@@ -14,7 +14,7 @@ use protocol::{BuildingKind, Good, GoodAmount};
 use super::World;
 
 /// Was ein neues Belagerungslager anfangs bereithalten will (Ware, Menge).
-pub(super) const CAMP_DEFAULT: [(Good, u32); 5] = [(Good::Stone, 50), (Good::Boards, 40), (Good::Wood, 30), (Good::Iron, 10), (Good::Arrows, 200)];
+pub(super) const CAMP_DEFAULT: [(Good, u32); 6] = [(Good::Stone, 50), (Good::Boards, 40), (Good::Wood, 30), (Good::Iron, 10), (Good::Arrows, 200), (Good::FireArrows, 50)];
 
 /// Waren in einem Lager.
 pub type HubGoods = BTreeMap<Good, u32>;
