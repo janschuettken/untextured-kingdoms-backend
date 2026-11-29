@@ -275,7 +275,9 @@ impl Unit {
 /// Abstand der Plätze in einer Formation (Felder).
 const FORMATION_GAP: f32 = 0.6;
 
-/// Neuplanen nach Toren, Mauern und Gebäuden: so viele Einheiten mindestens sofort ...
+/// Neuplanen nach Toren, Mauern und Gebäuden: bei weniger Einheiten im Spiel alle sofort ...
+const REPLAN_ALL_BELOW: usize = 300;
+/// ... sonst so viele mindestens sofort ...
 const REPLAN_MIN: usize = 8;
 /// ... und danach nur, solange dieser Takt dafür noch Zeit hat (Rest im nächsten Takt).
 const REPLAN_BUDGET: std::time::Duration = std::time::Duration::from_millis(4);
@@ -1487,8 +1489,8 @@ impl World {
         !u.path.is_empty() || waiting
     }
 
-    /// Wartende Neuplanungen abarbeiten: mindestens `REPLAN_MIN` Einheiten (kleine Spiele und
-    /// Tests bleiben so wie vorher: alle sofort), danach bis `REPLAN_BUDGET` um ist.
+    /// Wartende Neuplanungen abarbeiten. Kleine Spiele (unter `REPLAN_ALL_BELOW` Einheiten) wie
+    /// vorher alle sofort; sonst mindestens `REPLAN_MIN`, danach bis `REPLAN_BUDGET` um ist.
     fn work_replan_queue(&mut self) {
         if self.replan_queue.is_empty() {
             return;
@@ -1507,7 +1509,7 @@ impl World {
             if self.replan_queue.is_empty() {
                 return;
             }
-            if done >= REPLAN_MIN && started.elapsed() >= REPLAN_BUDGET {
+            if done >= REPLAN_MIN && self.units.len() >= REPLAN_ALL_BELOW && started.elapsed() >= REPLAN_BUDGET {
                 return;
             }
         }
