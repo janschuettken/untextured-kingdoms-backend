@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use protocol::{AlertKind, AttackTarget, BuildingKind, DamageType};
+use protocol::{AlertKind, AttackTarget, BuildingKind, DamageType, Shot};
 
 use super::World;
 
@@ -77,6 +77,19 @@ impl World {
         true
     }
 
+    /// Admin: Gebäude sofort anzünden (auch eigene oder verbündete).
+    pub fn admin_ignite(&mut self, id: u32) -> Result<(), protocol::Text> {
+        let Some(b) = self.buildings.iter().find(|b| b.id == id) else { return Err(protocol::Text::new("error.unknown_building")) };
+        if b.fire > 0.0 {
+            return Err(protocol::Text::new("error.burning"));
+        }
+        if !self.burnable(b) {
+            return Err(protocol::Text::new("error.not_burnable"));
+        }
+        self.set_on_fire(id);
+        Ok(())
+    }
+
     /// Befehl „Anzünden“: Wer eine Fackel hat (`ignite_seconds`), läuft zum Gebäude und zündet
     /// es an. Die anderen laufen nur hin. Ohne `force` nur feindliche Gebäude.
     pub fn order_ignite(&mut self, player: u32, unit_ids: &[u32], target: AttackTarget, force: bool) -> bool {
@@ -90,8 +103,8 @@ impl World {
             if u.owner != player || u.is_civilian() || !unit_ids.contains(&u.id) {
                 continue;
             }
-            let secs = self.economy.unit(u.kind).map_or(0.0, |d| d.ignite_seconds);
-            if ok && secs > 0.0 && !u.kind.is_siege() {
+            let (secs, arrows) = self.economy.unit(u.kind).map_or((0.0, false), |d| (d.ignite_seconds, self.can_fire_arrow(u, d)));
+            if ok && (secs > 0.0 || arrows) && !u.kind.is_siege() {
                 let u = &mut self.units[k];
                 u.attack_order = Some(target);
                 u.attack_force = force;
@@ -109,6 +122,44 @@ impl World {
             self.order_move(player, &movers, pos);
         }
         true
+    }
+
+    /// Kann diese Einheit jetzt Brandpfeile schießen? Braucht `fire_arrow_percent` und
+    /// Brandpfeile im Köcher (vom Lager oder Karren, wie Munition).
+    pub(super) fn can_fire_arrow(&self, u: &super::Unit, def: &protocol::UnitDef) -> bool {
+        def.fire_arrow_percent > 0.0 && u.fire_shots > 0
+    }
+
+    /// Ein Brandpfeil fliegt: einer weniger im Köcher, zündet mit `fire_arrow_percent` das
+    /// Gebäude an und gibt den Schuss für die Anzeige.
+    pub(super) fn shoot_fire_arrow(&mut self, k: usize, building: u32) -> Option<Shot> {
+        let (kind, pos, on_wall) = {
+            let u = &mut self.units[k];
+            if u.fire_shots == 0 {
+                return None;
+            }
+            u.fire_shots -= 1;
+            (u.kind, u.pos, u.on_wall)
+        };
+        let (percent, range) = self.economy.unit(kind).map(|d| (d.fire_arrow_percent, d.range))?;
+        let b = self.buildings.iter().find(|b| b.id == building)?;
+        let to = center(b);
+        let height = self.building_height(b);
+        let from_h = self.feet_h(&self.units[k]) + 0.7;
+        let mut ghost = super::Unit::new(0, 0, kind, to);
+        ghost.on_wall = false;
+        let to_h = self.feet_h(&ghost) + 0.6 * height;
+        let d = (to.0 - pos.0).hypot(to.1 - pos.1);
+        let seconds = (d / 30.0).max(0.2);
+        if self.rand01() * 100.0 < percent {
+            self.set_on_fire(building);
+        }
+        // Flache Wurfbahn wie bei den Schützen.
+        let reach = range.max(d + 0.1);
+        let aa = d * d / (2.0 * reach);
+        let disc = d * d - 4.0 * aa * (to_h - from_h + aa);
+        let arc = (d > 0.5 && disc >= 0.0).then(|| ((d - disc.sqrt()) / (2.0 * aa), reach));
+        Some(Shot { from: pos, to, from_wall: on_wall, to_wall: false, kind, from_h, to_h, arc, seconds, fire: true })
     }
 
     /// Anzünden am Gebäude (aus `step_combat`, wenn die Einheit dort angekommen ist).
@@ -380,6 +431,10 @@ mod tests {
             extinguish_per_second: 0.2,
             water_seconds: 10.0,
         };
+        for u in &mut e.def.units {
+            u.fire_arrow_percent = if u.kind == UnitKind::Archer { 100.0 } else { 0.0 };
+            u.fire_shots = 6;
+        }
         for b in &mut e.def.buildings {
             for l in &mut b.levels {
                 l.fire_risk = 0.0;
@@ -460,6 +515,66 @@ mod tests {
         w.order_ignite(1, &[id], protocol::AttackTarget::Building { id: own }, false);
         steps(&mut w, 15.0);
         assert_eq!(building(&w, own).unwrap().fire, 0.0);
+    }
+
+    #[test]
+    fn bogenschuetze_schiesst_brandpfeile_aus_dem_koecher() {
+        let mut w = world();
+        let house = w.place_building(2, BuildingKind::House, 30, 30).unwrap().id;
+        let id = w.next_unit_id;
+        w.next_unit_id += 1;
+        let start = (22.5, 31.5);
+        let mut archer = super::super::Unit::new(id, 1, UnitKind::Archer, start);
+        archer.fire_shots = 3;
+        w.units.push(archer);
+        assert!(w.order_ignite(1, &[id], protocol::AttackTarget::Building { id: house }, false));
+        steps(&mut w, 5.0);
+        assert!(building(&w, house).unwrap().fire > 0.0, "brennt");
+        let u = w.units.iter().find(|u| u.id == id).unwrap();
+        assert!((u.pos.0 - start.0).hypot(u.pos.1 - start.1) < 1.0, "schießt aus der Entfernung");
+        assert_eq!(u.fire_shots, 2, "ein Brandpfeil verbraucht");
+    }
+
+    #[test]
+    fn brandpfeile_kommen_aus_dem_lager_in_den_koecher() {
+        let mut w = world();
+        let store = w.place_building(1, BuildingKind::Armory, 20, 20).unwrap().id;
+        w.buildings.iter_mut().find(|b| b.id == store).unwrap().site = None;
+        w.admin_give(1, &[protocol::GoodAmount { good: protocol::Good::FireArrows, amount: 20 }], 0);
+        let id = w.next_unit_id;
+        w.next_unit_id += 1;
+        w.units.push(super::super::Unit::new(id, 1, UnitKind::Archer, (24.5, 21.5)));
+        steps(&mut w, 2.5);
+        assert_eq!(w.units.iter().find(|u| u.id == id).unwrap().fire_shots, 6, "Köcher voll");
+        assert_eq!(w.stocks[&1].amount(protocol::Good::FireArrows), 14);
+    }
+
+    #[test]
+    fn ohne_brandpfeile_geht_der_bogenschuetze_mit_der_fackel_hin() {
+        let mut w = world();
+        let house = w.place_building(2, BuildingKind::House, 30, 30).unwrap().id;
+        let id = w.next_unit_id;
+        w.next_unit_id += 1;
+        let start = (22.5, 31.5);
+        w.units.push(super::super::Unit::new(id, 1, UnitKind::Archer, start));
+        w.order_ignite(1, &[id], protocol::AttackTarget::Building { id: house }, false);
+        steps(&mut w, 15.0);
+        assert!(building(&w, house).unwrap().fire > 0.0, "brennt");
+        let u = w.units.iter().find(|u| u.id == id).unwrap();
+        assert!((u.pos.0 - start.0).hypot(u.pos.1 - start.1) > 4.0, "ist hingelaufen");
+    }
+
+    #[test]
+    fn admin_zuendet_jedes_gebaeude_an() {
+        let mut w = world();
+        let own = w.place_building(1, BuildingKind::House, 30, 30).unwrap().id;
+        assert!(w.admin_ignite(own).is_ok());
+        assert!(building(&w, own).unwrap().fire > 0.0);
+        assert!(w.admin_ignite(own).is_err(), "brennt schon");
+        let road = w.buildings.iter().find(|b| w.economy.building(b.kind).is_some_and(|d| d.is_road())).map(|b| b.id);
+        if let Some(road) = road {
+            assert!(w.admin_ignite(road).is_err());
+        }
     }
 
     #[test]
