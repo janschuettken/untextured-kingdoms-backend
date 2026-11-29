@@ -25,6 +25,7 @@ pub use gate::{is_gate, passage_tiles};
 mod gate;
 mod heal;
 mod market;
+mod moat;
 mod gather;
 mod horses;
 mod save;
@@ -146,6 +147,9 @@ pub struct Unit {
     /// Belagerungsgerät: angelieferter Nachschub, der noch keinen ganzen Schuss ergibt.
     #[serde(default)]
     ammo_part: u32,
+    /// Brandpfeile im Köcher (siehe `UnitDef::fire_shots`).
+    #[serde(default)]
+    pub(crate) fire_shots: u32,
     /// Belagerungsturm: soll an dieses Gebäude andocken.
     #[serde(default)]
     dock_target: Option<u32>,
@@ -222,6 +226,7 @@ impl Unit {
             perch: None,
             shots_fired: 0,
             ammo_part: 0,
+            fire_shots: 0,
             dock_target: None,
             dock: None,
             ignite: false,
@@ -825,6 +830,14 @@ impl World {
         self.dirty_buildings.insert(b.id);
         self.replan_all();
         Ok(Some(b))
+    }
+
+    /// Id des Gebäudes auf diesem Feld (0 = frei, auch außerhalb der Karte).
+    pub fn building_id_at(&self, x: i64, y: i64) -> u32 {
+        if x < 0 || y < 0 || x >= self.map.width as i64 || y >= self.map.height as i64 {
+            return 0;
+        }
+        self.occupied[(y as u32 * self.map.width + x as u32) as usize]
     }
 
     /// Prüft, ob der Bau so ginge (Platz, Regeln, Kosten), ohne etwas zu ändern.
@@ -1926,7 +1939,7 @@ impl World {
                 UnitKind::Cart | UnitKind::TradeCart => cart * civil[k],
                 UnitKind::Worker => worker * civil[k],
                 UnitKind::Spearman | UnitKind::Archer | UnitKind::Crossbowman | UnitKind::LightSwordsman | UnitKind::Swordsman | UnitKind::Knight | UnitKind::Healer | UnitKind::Builder => soldier[k],
-                UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower => siege[k],
+                UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower | UnitKind::Mantlet | UnitKind::Pavilion => siege[k],
             };
             // Zu Pferd mindestens so schnell wie das Pferd; nach einem Sturz liegt man still.
             let full = if unit.down > 0.0 { 0.0 } else if unit.mounted { full.max(horse) } else { full };
@@ -2017,6 +2030,7 @@ impl World {
                 spraying: u.fire_job.as_ref().is_some_and(|j| j.spraying),
                 igniting: u.torch,
                 shots_left: self.magazine(u.kind).map(|(s, _)| s.saturating_sub(u.shots_fired)),
+                fire_shots: self.economy.unit(u.kind).filter(|d| d.fire_shots > 0 && d.fire_arrow_percent > 0.0).map(|_| u.fire_shots),
             })
             .collect()
     }

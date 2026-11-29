@@ -312,7 +312,11 @@ impl World {
         }
         let needy: Vec<(usize, protocol::Good)> = (0..self.units.len())
             .filter(|&k| self.units[k].crew_of.is_none())
-            .filter_map(|k| self.ammo_need(&self.units[k]).map(|(g, _)| (k, g)))
+            .flat_map(|k| {
+                let normal = self.ammo_need(&self.units[k]).map(|(g, _)| (k, g));
+                let fire = self.fire_arrow_need(&self.units[k]).map(|_| (k, protocol::Good::FireArrows));
+                normal.into_iter().chain(fire.filter(|f| Some(*f) != normal))
+            })
             .collect();
         for (k, good) in needy {
             let (owner, p) = (self.units[k].owner, self.units[k].pos);
@@ -331,7 +335,8 @@ impl World {
                 .map(|(id, _)| id);
             let Some(hub) = hub else { continue };
             let there = self.hub_amount(hub, good).min(self.stocks.get(&owner).map_or(0, |s| s.amount(good)));
-            let Some((_, need)) = self.ammo_need(&self.units[k]) else { continue };
+            let need = if good == protocol::Good::FireArrows { self.fire_arrow_need(&self.units[k]) } else { self.ammo_need(&self.units[k]).filter(|(g, _)| *g == good).map(|(_, n)| n) };
+            let Some(need) = need else { continue };
             let n = need.min(there);
             if n == 0 {
                 continue;
@@ -488,14 +493,29 @@ impl World {
     }
 
     /// Wie viel Nachschub braucht diese Einheit, bis sie wieder voll ist? (Ware, Menge)
+    /// Erst die normale Munition, dann die Brandpfeile.
     pub(super) fn ammo_need(&self, u: &Unit) -> Option<(protocol::Good, u32)> {
-        let (_, per) = self.magazine(u.kind)?;
-        let need = (u.shots_fired * per.amount).saturating_sub(u.ammo_part);
-        (need > 0).then_some((per.good, need))
+        let normal = self.magazine(u.kind).and_then(|(_, per)| {
+            let need = (u.shots_fired * per.amount).saturating_sub(u.ammo_part);
+            (need > 0).then_some((per.good, need))
+        });
+        normal.or_else(|| self.fire_arrow_need(u).map(|n| (protocol::Good::FireArrows, n)))
+    }
+
+    /// So viele Brandpfeile fehlen im Köcher (None = voll oder kann keine schießen).
+    pub(super) fn fire_arrow_need(&self, u: &Unit) -> Option<u32> {
+        let def = self.economy.unit(u.kind)?;
+        let need = if def.fire_arrow_percent > 0.0 { def.fire_shots.saturating_sub(u.fire_shots) } else { 0 };
+        (need > 0).then_some(need)
     }
 
     /// Nachschub anliefern; liefert, wie viel davon gebraucht wurde.
     pub(super) fn load_ammo(&mut self, k: usize, load: GoodAmount) -> u32 {
+        if load.good == protocol::Good::FireArrows {
+            let used = self.fire_arrow_need(&self.units[k]).unwrap_or(0).min(load.amount);
+            self.units[k].fire_shots += used;
+            return used;
+        }
         let Some((good, need)) = self.ammo_need(&self.units[k]) else { return 0 };
         if good != load.good {
             return 0;
@@ -697,7 +717,8 @@ impl World {
 
     /// Ist dieses Gebäude ein Ziel für Belagerungsgeräte (nicht Wege, nicht Ruinen)?
     fn siege_target(&self, b: &BuildingState) -> bool {
-        b.hp > 0 && self.economy.building(b.kind).is_some_and(|d| !d.is_road())
+        // Burggräben schüttet nur Fußvolk zu.
+        b.hp > 0 && b.kind != BuildingKind::Moat && self.economy.building(b.kind).is_some_and(|d| !d.is_road())
     }
 
     /// Belagerungsgeräte zielen und schießen (Teil von `step_combat`). Liefert die Schüsse.
@@ -875,7 +896,7 @@ impl World {
                 let t = if steep { (d + root) / (2.0 * aa) } else { (d - root) / (2.0 * aa) };
                 (t, reach)
             });
-            shots.push(Shot { from: u.pos, to, from_wall: u.on_wall, to_wall: ghost.on_wall, kind: u.kind, from_h, to_h, arc, seconds });
+            shots.push(Shot { from: u.pos, to, from_wall: u.on_wall, to_wall: ghost.on_wall, kind: u.kind, from_h, to_h, arc, seconds, fire: false });
             self.siege_shots.push(SiegeShot { shooter: u.id, owner: u.owner, kind: u.kind, to, left: seconds });
             let shooter = u.id;
             let u = &mut self.units[k];
@@ -1403,5 +1424,32 @@ mod tests {
         run(&mut w, 0.1);
         assert_eq!(w.hub_amount(store, Good::Arrows), cap * per, "passt alles hinein");
         assert_eq!(w.hub_total(store), cap, "belegt genau den Platz");
+    }
+
+    /// Schaden am zähen Speerträger von Spieler 2 nach `seconds`, mit einem Gerät von Spieler 2 bei `dev`.
+    fn sheltered_damage(dev: Option<(UnitKind, (f32, f32))>, seconds: f32) -> u32 {
+        let mut w = archer_world();
+        w.set_rules(protocol::GameRules { arrows: false, siege_ammo: true });
+        if let Some((kind, pos)) = dev {
+            w.units.push(Unit::new(9400, 2, kind, pos));
+        }
+        // Gezielt auf den Speerträger, nicht auf das Gerät.
+        assert!(w.order_attack(1, &[9300], protocol::AttackTarget::Unit { id: 9301 }));
+        archer_duel(&mut w, seconds);
+        w.units.iter().find(|u| u.id == 9301).unwrap().damage
+    }
+
+    #[test]
+    fn schutzschild_und_pavillon_lassen_schuesse_danebengehen() {
+        let open = sheltered_damage(None, 30.0);
+        assert!(open > 0);
+        // Pavillon über dem Ziel: von allen Seiten Deckung.
+        let roof = sheltered_damage(Some((UnitKind::Pavilion, (48.5, 30.5))), 30.0);
+        assert!(roof * 2 < open, "Pavillon: deutlich weniger Treffer ({roof} von {open})");
+        // Schild zwischen Schütze und Ziel hilft, hinter dem Ziel nicht.
+        let front = sheltered_damage(Some((UnitKind::Mantlet, (47.0, 30.5))), 30.0);
+        assert!(front * 2 < open, "Schild vorn: weniger Treffer ({front} von {open})");
+        let back = sheltered_damage(Some((UnitKind::Mantlet, (50.0, 30.5))), 30.0);
+        assert!(back * 10 > open * 7, "Schild hinten: keine Deckung ({back} von {open})");
     }
 }

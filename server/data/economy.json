@@ -1,5 +1,5 @@
 {
-  "format": 5,
+  "format": 6,
   "goods": [
     "wood",
     "boards",
@@ -17,6 +17,8 @@
     "longbow",
     "crossbow",
     "arrows",
+    "pitch",
+    "fire_arrows",
     "sword",
     "armor",
     "light_armor",
@@ -831,7 +833,7 @@
       "on_walls": false,
       "on_ramps": false,
       "first_free": true,
-      "hub_goods": ["wood", "boards", "stone", "blocks", "iron_ore", "iron", "leather"],
+      "hub_goods": ["wood", "boards", "stone", "blocks", "iron_ore", "iron", "leather", "pitch"],
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
@@ -873,6 +875,89 @@
       ]
     },
     {
+      "kind": "moat",
+      "category": "fortification",
+      "w": 1,
+      "h": 1,
+      "height": 0.05,
+      "release_after_seconds": 0,
+      "build_radius": 50,
+      "no_entrance": true,
+      "on_walls": false,
+      "on_ramps": true,
+      "first_free": false,
+      "hub_goods": [],
+      "delivery": {
+        "carriers": true,
+        "carts": true,
+        "worker": true
+      },
+      "horse_capacity": 0,
+      "max_span": 0,
+      "enemy_radius": 15,
+      "levels": [
+        {
+          "cost": [
+            {
+              "good": "wood",
+              "amount": 2
+            }
+          ],
+          "recipes": [],
+          "housing": 0,
+          "spawns": [],
+          "trains": [],
+          "siege": [],
+          "max_hp": 200,
+          "workers": 0,
+          "gather_radius": 0,
+          "service_radius": 0,
+          "walkway": false,
+          "stairs": false,
+          "gate_radius": 0,
+          "garrison": 0,
+          "cover_percent": 0,
+          "armor": [
+            {
+              "type": "melee",
+              "min": 0,
+              "block": 0
+            },
+            {
+              "type": "heavy_melee",
+              "min": 0,
+              "block": 0
+            },
+            {
+              "type": "ranged",
+              "min": 0,
+              "block": 1
+            },
+            {
+              "type": "heavy_ranged",
+              "min": 0,
+              "block": 1
+            },
+            {
+              "type": "siege",
+              "min": 0,
+              "block": 1
+            },
+            {
+              "type": "fire",
+              "min": 0,
+              "block": 1
+            }
+          ],
+          "road_speed_percent": 0,
+          "hub_capacity": 0,
+          "fire_risk": 0,
+          "storage_inputs": 0,
+          "storage_outputs": 0
+        }
+      ]
+    },
+    {
       "kind": "storehouse",
       "category": "storage",
       "w": 4,
@@ -885,7 +970,7 @@
       "on_walls": false,
       "on_ramps": false,
       "first_free": true,
-      "hub_goods": ["wood", "boards", "stone", "blocks", "iron_ore", "iron", "leather"],
+      "hub_goods": ["wood", "boards", "stone", "blocks", "iron_ore", "iron", "leather", "pitch"],
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
@@ -1044,7 +1129,8 @@
         "light_armor",
         "saddle",
         "salve",
-        "arrows"
+        "arrows",
+        "fire_arrows"
       ],
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
@@ -1632,7 +1718,7 @@
       "levels": [
         {
           "cost": [{"good": "wood", "amount": 12}],
-          "recipes": ["make_arrows"],
+          "recipes": ["make_arrows", "make_fire_arrows"],
           "housing": 0,
           "spawns": [],
           "trains": [],
@@ -1653,6 +1739,52 @@
           "road_speed_percent": 0,
           "hub_capacity": 0,
           "fire_risk": 0,
+          "storage_inputs": 0,
+          "storage_outputs": 0
+        }
+      ]
+    },
+    {
+      "kind": "pitch_maker",
+      "category": "military",
+      "w": 3,
+      "h": 3,
+      "height": 1.8,
+      "release_after_seconds": 0,
+      "build_radius": 0,
+      "no_entrance": false,
+      "on_walls": false,
+      "on_ramps": false,
+      "first_free": false,
+      "hub_goods": [],
+      "delivery": {"carriers": true, "carts": true, "worker": true},
+      "horse_capacity": 0,
+      "max_span": 0,
+      "enemy_radius": 15,
+      "levels": [
+        {
+          "cost": [{"good": "wood", "amount": 10}, {"good": "stone", "amount": 4}],
+          "recipes": ["make_pitch"],
+          "housing": 0,
+          "spawns": [],
+          "trains": [],
+          "siege": [],
+          "max_hp": 250,
+          "workers": 1,
+          "gather_radius": 0,
+          "service_radius": 0,
+          "walkway": false,
+          "stairs": false,
+          "gate_radius": 0,
+          "garrison": 0,
+          "cover_percent": 0,
+          "armor": [
+            {"type": "ranged", "min": 0, "block": 1},
+            {"type": "heavy_ranged", "min": 0, "block": 1}
+          ],
+          "road_speed_percent": 0,
+          "hub_capacity": 0,
+          "fire_risk": 1.5,
           "storage_inputs": 0,
           "storage_outputs": 0
         }
@@ -2424,7 +2556,7 @@
           "housing": 0,
           "spawns": [],
           "trains": ["builder"],
-          "siege": ["catapult", "ballista"],
+          "siege": ["catapult", "ballista", "mantlet", "pavilion"],
           "max_hp": 500,
           "workers": 0,
           "gather_radius": 0,
@@ -2532,7 +2664,7 @@
       "on_walls": false,
       "on_ramps": false,
       "first_free": false,
-      "hub_goods": ["wood", "boards", "stone", "iron", "arrows"],
+      "hub_goods": ["wood", "boards", "stone", "iron", "arrows", "fire_arrows"],
       "delivery": {"carriers": false, "carts": true, "worker": false},
       "horse_capacity": 0,
       "max_span": 0,
@@ -2630,6 +2762,22 @@
       "inputs": [{"good": "wood", "amount": 1}],
       "outputs": [{"good": "arrows", "amount": 10}],
       "seconds": 10,
+      "unattended_percent": 0
+    },
+    {
+      "id": "make_fire_arrows",
+      "building": "fletcher",
+      "inputs": [{"good": "arrows", "amount": 5}, {"good": "pitch", "amount": 1}],
+      "outputs": [{"good": "fire_arrows", "amount": 5}],
+      "seconds": 10,
+      "unattended_percent": 0
+    },
+    {
+      "id": "make_pitch",
+      "building": "pitch_maker",
+      "inputs": [{"good": "wood", "amount": 2}],
+      "outputs": [{"good": "pitch", "amount": 1}],
+      "seconds": 15,
       "unattended_percent": 0
     },
     {
@@ -2772,7 +2920,8 @@
   "base_capacity": 600,
   "storehouse_capacity": 600,
   "per_slot": [
-    {"good": "arrows", "amount": 10}
+    {"good": "arrows", "amount": 10},
+    {"good": "fire_arrows", "amount": 10}
   ],
   "demolish_refund_percent": 75,
   "move_cost_percent": 25,
@@ -2844,7 +2993,9 @@
       {"good": "light_armor", "buy": 24, "sell": 12},
       {"good": "saddle", "buy": 24, "sell": 12},
       {"good": "salve", "buy": 14, "sell": 0},
-      {"good": "arrows", "buy": 2, "sell": 1}
+      {"good": "arrows", "buy": 2, "sell": 1},
+      {"good": "pitch", "buy": 8, "sell": 4},
+      {"good": "fire_arrows", "buy": 5, "sell": 2}
     ]
   },
   "units": [
@@ -3041,6 +3192,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 3,
+      "fire_arrow_percent": 25,
+      "fire_shots": 6,
       "shots": 24,
       "ammo": {"good": "arrows", "amount": 1}
     },
@@ -3071,6 +3224,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 3,
+      "fire_arrow_percent": 15,
+      "fire_shots": 4,
       "shots": 20,
       "ammo": {"good": "arrows", "amount": 1}
     },
@@ -3410,6 +3565,102 @@
         "on_towers": false,
         "shot_speed": 15,
         "docks": true
+      }
+    },
+    {
+      "kind": "mantlet",
+      "cost": [{"good": "wood", "amount": 20}, {"good": "boards", "amount": 10}],
+      "taler": 0,
+      "seconds": 30,
+      "speed": 0.9,
+      "hp": 250,
+      "attack": 0,
+      "damage": [],
+      "armor": [
+        {"type": "melee", "min": 0, "block": 0.3},
+        {"type": "ranged", "min": 0, "block": 0.9},
+        {"type": "heavy_ranged", "min": 0, "block": 0.6}
+      ],
+      "horse_armor": [],
+      "range": 0,
+      "scatter": 0,
+      "upkeep": 0,
+      "food": 0,
+      "can_ride": false,
+      "mounted": false,
+      "attack_standing": true,
+      "attack_moving": false,
+      "attack_mounted": true,
+      "attack_seconds": 1,
+      "heal": 0,
+      "heal_range": 0,
+      "ignite_seconds": 0,
+      "shots": 0,
+      "siege": {
+        "size": 1,
+        "crew": 1,
+        "min_range": 0,
+        "auto_units": false,
+        "splash": 0,
+        "hits_buildings": false,
+        "hits_units": false,
+        "on_towers": false,
+        "shot_speed": 15,
+        "docks": false,
+        "cover_percent": 70,
+        "cover_radius": 2.5,
+        "cover_front": true,
+        "cover_units": 0
+      }
+    },
+    {
+      "kind": "pavilion",
+      "cost": [
+        {"good": "boards", "amount": 40},
+        {"good": "wood", "amount": 20},
+        {"good": "iron", "amount": 5}
+      ],
+      "taler": 0,
+      "seconds": 60,
+      "speed": 0.7,
+      "hp": 400,
+      "attack": 0,
+      "damage": [],
+      "armor": [
+        {"type": "melee", "min": 0, "block": 0.4},
+        {"type": "ranged", "min": 0, "block": 0.9},
+        {"type": "heavy_ranged", "min": 0, "block": 0.6}
+      ],
+      "horse_armor": [],
+      "range": 0,
+      "scatter": 0,
+      "upkeep": 0,
+      "food": 0,
+      "can_ride": false,
+      "mounted": false,
+      "attack_standing": true,
+      "attack_moving": false,
+      "attack_mounted": true,
+      "attack_seconds": 1,
+      "heal": 0,
+      "heal_range": 0,
+      "ignite_seconds": 0,
+      "shots": 0,
+      "siege": {
+        "size": 2,
+        "crew": 2,
+        "min_range": 0,
+        "auto_units": false,
+        "splash": 0,
+        "hits_buildings": false,
+        "hits_units": false,
+        "on_towers": false,
+        "shot_speed": 15,
+        "docks": false,
+        "cover_percent": 80,
+        "cover_radius": 2.0,
+        "cover_front": false,
+        "cover_units": 6
       }
     }
   ],

@@ -975,6 +975,16 @@ async fn handle_msg(
                 });
             }
         }
+        ClientMsg::AdminIgnite { building_id } => {
+            let result = if *is_admin {
+                state.world.lock().unwrap().admin_ignite(building_id)
+            } else {
+                Err(protocol::Text::new("admin.denied"))
+            };
+            if let Err(text) = result {
+                let _ = out_tx.try_send(ServerMsg::Rejected { text });
+            }
+        }
         ClientMsg::SetPause { paused } => state.set_pause(player_id, paused),
         ClientMsg::AdminGameSpeed { percent } => {
             if *is_admin {

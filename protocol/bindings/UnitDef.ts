@@ -97,6 +97,15 @@ heal_range: number,
  */
 ignite_seconds: number, 
 /**
+ * Fernkämpfer: Chance (Prozent je Treffer), dass ein Brandpfeil das Gebäude anzündet.
+ * 0 = schießt keine Brandpfeile (zündet nur mit der Fackel an).
+ */
+fire_arrow_percent: number, 
+/**
+ * So viele Brandpfeile trägt die Einheit höchstens (holt sie am Lager oder per Karren).
+ */
+fire_shots: number, 
+/**
  * Vorrat an Schüssen (Köcher, Steine im Gerät); ist er leer, schießt die Einheit erst nach
  * Nachschub wieder. 0 = unbegrenzt. Gilt nur, wenn die Spielregel Munition verlangt.
  */

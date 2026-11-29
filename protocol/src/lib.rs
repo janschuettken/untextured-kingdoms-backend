@@ -164,6 +164,8 @@ pub enum ClientMsg {
         #[serde(default)]
         taler: u32,
     },
+    /// Nur Admin: ein Gebäude anzünden (jedes, das brennen kann, auch eigene).
+    AdminIgnite { building_id: u32 },
     /// Nur Admin: Spieltempo für alle in Prozent (100 = normal, 25 bis 800, 0 = Pause).
     AdminGameSpeed { percent: u32 },
     /// Pause drücken (`true`) oder die eigene Pause wieder aufheben. Das Spiel steht,
@@ -743,6 +745,8 @@ pub enum PreviewLook {
     Wall,
     Road,
     Keep,
+    /// Burggraben (Wasser).
+    Moat,
 }
 
 /// Ob ein Gegner zu Fuß bis an den eigenen Bergfried kommt (eigene Tore gelten als zu,
@@ -932,6 +936,9 @@ pub struct Shot {
     /// Flugzeit bis zum Aufschlag (Sekunden); erst dann zählt der Treffer auf dem Server.
     #[serde(default)]
     pub seconds: f32,
+    /// Brandpfeil (brennt im Flug).
+    #[serde(default)]
+    pub fire: bool,
 }
 
 /// Ein Heiler behandelt einen Verwundeten.
@@ -995,6 +1002,10 @@ pub enum UnitKind {
     Ballista,
     /// Belagerungsturm: rollt an eine feindliche Mauer, dockt an, Truppen steigen über ihn hinauf.
     SiegeTower,
+    /// Schutzschild: fahrbare Holzwand, Truppen dahinter werden von vorn seltener getroffen.
+    Mantlet,
+    /// Schutzpavillon: fahrbares Holzdach, Truppen darunter werden von allen Seiten seltener getroffen.
+    Pavilion,
 }
 
 impl UnitKind {
@@ -1005,7 +1016,7 @@ impl UnitKind {
             Spearman | Archer | LightSwordsman => &[Milestone::FirstSoldier],
             Crossbowman | Swordsman => &[Milestone::FirstSoldier, Milestone::FirstMedium],
             Knight => &[Milestone::FirstSoldier, Milestone::FirstHeavy],
-            Catapult | Trebuchet | Ballista | SiegeTower => &[Milestone::FirstSiege],
+            Catapult | Trebuchet | Ballista | SiegeTower | Mantlet | Pavilion => &[Milestone::FirstSiege],
             _ => &[],
         }
     }
@@ -1017,7 +1028,7 @@ impl UnitKind {
 
     /// Belagerungsgeräte: entstehen auf einer Baustelle und brauchen Baumeister als Bedienung.
     pub fn is_siege(self) -> bool {
-        matches!(self, UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower)
+        matches!(self, UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower | UnitKind::Mantlet | UnitKind::Pavilion)
     }
 
     /// Zivilisten: Arbeiter, Träger und Karren. Sie kämpfen nicht, können aber angegriffen werden.
@@ -1125,6 +1136,10 @@ pub struct UnitState {
     /// Belagerungsgerät mit begrenztem Vorrat: so viele Schüsse sind noch da (sonst None).
     #[serde(default)]
     pub shots_left: Option<u32>,
+    /// Schütze mit Brandpfeilen (`UnitDef::fire_shots`): so viele trägt er gerade (sonst None).
+    #[serde(default)]
+    #[ts(optional)]
+    pub fire_shots: Option<u32>,
     /// Belagerungsturm: liegt an diesem Gebäude (Mauer) an.
     #[serde(default)]
     pub docked_at: Option<u32>,
@@ -1191,6 +1206,11 @@ pub enum Good {
     Salve,
     /// Pfeile und Bolzen vom Pfeilmacher, für Bogen- und Armbrustschützen.
     Arrows,
+    /// Pech aus der Pechsiederei: der Pfeilmacher macht daraus mit Pfeilen Brandpfeile.
+    Pitch,
+    /// Brandpfeile vom Pfeilmacher (Pfeile + Pech). Schützen nehmen sie wie Munition mit
+    /// (`UnitDef::fire_shots`) und schießen sie beim Befehl „Anzünden“.
+    FireArrows,
 }
 
 /// Schadensart eines Angriffs. Jede Rüstung wehrt jede Art unterschiedlich gut ab.
@@ -1340,6 +1360,8 @@ pub enum BuildingKind {
     SpearMaker,
     /// Pfeilmacher: Pfeile aus Holz, einfach zu bauen.
     Fletcher,
+    /// Pechsiederei: Pech aus Holz, für Brandpfeile.
+    PitchMaker,
     Bowyer,
     Tannery,
     Farm,
@@ -1389,6 +1411,10 @@ pub enum BuildingKind {
     Bridge,
     /// Feuerwache: ihre Arbeiter löschen Brände im Umkreis `service_radius`.
     FireStation,
+    /// Burggraben: ein Feld ausgehobener, mit Wasser gefüllter Graben. Wird wie eine Mauer
+    /// in Linien gezogen und sperrt alle Einheiten am Boden. Feinde schütten ihn im
+    /// Nahkampf wieder zu (Lebenspunkte = wie tief er noch ist), Pfeile fliegen darüber.
+    Moat,
 }
 
 /// Gruppe im Baumenü.
@@ -1780,6 +1806,13 @@ pub struct UnitDef {
     /// So viele Sekunden braucht die Einheit, um ein Gebäude anzuzünden (Fackel). 0 = kann es nicht.
     #[serde(default)]
     pub ignite_seconds: f32,
+    /// Fernkämpfer: Chance (Prozent je Treffer), dass ein Brandpfeil das Gebäude anzündet.
+    /// 0 = schießt keine Brandpfeile (zündet nur mit der Fackel an).
+    #[serde(default)]
+    pub fire_arrow_percent: f32,
+    /// So viele Brandpfeile trägt die Einheit höchstens (holt sie am Lager oder per Karren).
+    #[serde(default)]
+    pub fire_shots: u32,
     /// Vorrat an Schüssen (Köcher, Steine im Gerät); ist er leer, schießt die Einheit erst nach
     /// Nachschub wieder. 0 = unbegrenzt. Gilt nur, wenn die Spielregel Munition verlangt.
     #[serde(default)]
@@ -1856,6 +1889,15 @@ pub struct SiegeDef {
     pub shot_speed: f32,
     /// Belagerungsturm: dockt an Mauern mit Wehrgang an und wird zur Treppe hinauf.
     pub docks: bool,
+    /// Deckung: so viel Prozent der Schüsse und Würfe auf eigene oder verbündete Truppen in
+    /// der Nähe gehen daneben (Schutzschild, Schutzpavillon). 0 = gibt keine Deckung.
+    pub cover_percent: u32,
+    /// So nah (Felder) müssen die Truppen am Gerät stehen.
+    pub cover_radius: f32,
+    /// Nur gegen Schüsse von vorn: das Gerät muss zwischen Schütze und Ziel stehen (Schild).
+    pub cover_front: bool,
+    /// Höchstens so viele Truppen haben Deckung (die nächsten zuerst). 0 = alle im Umkreis.
+    pub cover_units: u32,
 }
 
 impl Default for SiegeDef {
@@ -1871,6 +1913,10 @@ impl Default for SiegeDef {
             on_towers: false,
             shot_speed: 15.0,
             docks: false,
+            cover_percent: 0,
+            cover_radius: 0.0,
+            cover_front: false,
+            cover_units: 0,
         }
     }
 }

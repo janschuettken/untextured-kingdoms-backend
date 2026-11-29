@@ -65,6 +65,9 @@ fn look(economy: &Economy, kind: BuildingKind) -> PreviewLook {
     if kind == BuildingKind::Keep {
         return PreviewLook::Keep;
     }
+    if kind == BuildingKind::Moat {
+        return PreviewLook::Moat;
+    }
     match economy.building(kind).map(|d| d.category) {
         Some(BuildingCategory::Road) => PreviewLook::Road,
         Some(BuildingCategory::Fortification) => PreviewLook::Wall,

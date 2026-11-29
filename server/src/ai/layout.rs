@@ -74,6 +74,9 @@ pub struct Layout {
     inside: Reach,
     /// Je Tor die Mittellinie der Straße: vom Bergfried durchs Tor bis 3 Felder davor.
     streets: Vec<Vec<(i64, i64)>>,
+    /// So viele Felder vor der Mauerlinie bleiben draußen frei von Gebäuden (2, mit
+    /// Burggraben 3: dort kommt er hin).
+    outside_margin: i64,
 }
 
 /// Ein Tor im Ring: Art, oben links, Drehung.
@@ -267,7 +270,7 @@ impl Layout {
         streets: Vec<Vec<(i64, i64)>>,
     ) -> Layout {
         let on_line = line.iter().copied().collect();
-        Layout { ring, mid, keep, style, line, on_line, gates, towers, inside, streets }
+        Layout { ring, mid, keep, style, line, on_line, gates, towers, inside, streets, outside_margin: 2 }
     }
 
     /// Tore dürfen nicht auf Schrägen oder Wasser stehen: entlang der Mauer verschieben, bis
@@ -305,6 +308,14 @@ impl Layout {
     /// Höchstens `max` Tore (0 = alle): das Haupttor bleibt, dazu die, vor denen die meisten
     /// Vorkommen (Wald, Stein, Eisen, fruchtbarer Boden) liegen. Wo kein Tor mehr hinkommt,
     /// wird Mauer: im Ernstfall muss nicht auf jeder Seite ein Tor sein.
+    /// Mit Burggraben: draußen bleibt dafür ein Feld mehr frei.
+    pub fn with_moat(mut self, moat: bool, distance: i64) -> Layout {
+        if moat {
+            self.outside_margin = distance;
+        }
+        self
+    }
+
     pub fn limit_gates(mut self, world: &World, max: usize) -> Layout {
         if max == 0 || self.gates.len() <= max {
             return self;
@@ -390,9 +401,10 @@ impl Layout {
                 }
             }
         };
-        // Mauerlinie mit Rand: innen ein Feld, außen zwei (dort laufen Wege entlang).
+        // Mauerlinie mit Rand: innen ein Feld, außen zwei (dort laufen Wege entlang; mit
+        // Burggraben drei).
         for &(x, y) in &self.line {
-            clear(Rect { x0: x, y0: y, x1: x, y1: y }.grow(if zone == Zone::Inside { 1 } else { 2 }));
+            clear(Rect { x0: x, y0: y, x1: x, y1: y }.grow(if zone == Zone::Inside { 1 } else { self.outside_margin }));
         }
         for g in &self.gates {
             clear(Self::gate_rect(world, g).grow(2));
@@ -425,7 +437,7 @@ impl Layout {
     }
 
     /// Fläche eines Tores (gedreht).
-    fn gate_rect(world: &World, &(kind, x, y, rot): &GateSpot) -> Rect {
+    pub fn gate_rect(world: &World, &(kind, x, y, rot): &GateSpot) -> Rect {
         let (w, h) = world.economy.building(kind).map_or((3, 1), |d| (d.w as i64, d.h as i64));
         let (w, h) = if rot % 2 == 1 { (h, w) } else { (w, h) };
         Rect { x0: x as i64, y0: y as i64, x1: x as i64 + w - 1, y1: y as i64 + h - 1 }

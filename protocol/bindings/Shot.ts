@@ -16,4 +16,8 @@ arc: [number, number] | null,
 /**
  * Flugzeit bis zum Aufschlag (Sekunden); erst dann zählt der Treffer auf dem Server.
  */
-seconds: number, };
+seconds: number, 
+/**
+ * Brandpfeil (brennt im Flug).
+ */
+fire: boolean, };
