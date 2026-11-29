@@ -377,16 +377,20 @@ fn hilft_dem_verbuendeten_aber_nicht_mit_allen() {
 
 /// Wo die Rechenzeit hingeht (nicht im normalen Testlauf), im echten Takt (20 Ticks je Sekunde):
 /// `cargo test --release -p server lastprofil -- --ignored --nocapture`.
-/// Umgebungsvariablen: AI_MAP, AI_PLAYERS (Standard 4), AI_MINUTES (Standard 30).
+/// Umgebungsvariablen: AI_MAP, AI_PLAYERS (Standard 4), AI_MINUTES (Standard 30), AI_BONUS
+/// (Startvorteil in %, z. B. 3000 für rund 1000 Einheiten mit 8 Spielern).
 #[test]
 #[ignore]
 fn lastprofil() {
-    use crate::profile::{Phase, PhaseTimes, PHASE_COUNT, PHASE_NAMES};
+    use crate::profile::{Phase, PhaseTimes};
     use std::time::Instant;
     let map = std::env::var("AI_MAP").unwrap_or("4-player-zufall-256-682070261.txt".into());
     let text = std::fs::read_to_string(format!("{}/maps/{map}", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let players: usize = std::env::var("AI_PLAYERS").ok().and_then(|s| s.parse().ok()).unwrap_or(4);
     let minutes: u32 = std::env::var("AI_MINUTES").ok().and_then(|s| s.parse().ok()).unwrap_or(30);
+    // Startvorteil in Prozent (je 25 % ein Soldat): 2500 gibt jedem Spieler 100 Soldaten,
+    // so kommen schnell viele Einheiten zusammen.
+    let bonus: u32 = std::env::var("AI_BONUS").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
     let all = super::personality::parse(super::personality::PERSONALITIES_JSON).unwrap();
     let map = GameMap::parse(&text).unwrap();
     let economy = Economy::parse(crate::economy::ECONOMY_JSON).unwrap();
@@ -396,6 +400,7 @@ fn lastprofil() {
     for (i, p) in all.personalities.iter().take(players).enumerate() {
         let player = i as u32 + 1;
         world.spawn_player_at(player, spawns[i]);
+        world.grant_start_bonus(player, bonus);
         let seat = super::Seat { player, level: AiLevel::Hard, personality: p.id.clone(), daring: None, helpfulness: None, growth: None };
         ais.push(Computer::new(seat, &all, &world.economy));
     }
@@ -444,6 +449,87 @@ fn lastprofil() {
             println!("min {:>3}: {} Einheiten, {} Gebäude, Schnitt {avg:.2} ms, Spitze {max:.1} ms", step / 1200, world.units.len(), world.buildings.len());
         }
     }
+    report(rows);
+}
+
+/// Großschlacht (nicht im normalen Testlauf): zwei Heere mit je `BATTLE_UNITS` (Standard 500)
+/// Soldaten marschieren aufeinander zu und kämpfen, ohne Computergegner.
+/// `cargo test --release -p server lastprofil_schlacht -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn lastprofil_schlacht() {
+    use crate::profile::{Phase, PhaseTimes};
+    use std::time::Instant;
+    let per_side: u32 = std::env::var("BATTLE_UNITS").ok().and_then(|s| s.parse().ok()).unwrap_or(500);
+    let seconds: u32 = std::env::var("BATTLE_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(180);
+    let text = std::fs::read_to_string(format!("{}/maps/4-player-zufall-256-682070261.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let map = GameMap::parse(&text).unwrap();
+    let economy = Economy::parse(crate::economy::ECONOMY_JSON).unwrap();
+    let spawns = map.spawns.clone();
+    let mut world = World::new(map, economy);
+    world.spawn_player_at(1, spawns[0]);
+    world.spawn_player_at(2, spawns[1]);
+    let kinds = [protocol::UnitKind::Spearman, protocol::UnitKind::Swordsman, protocol::UnitKind::Archer, protocol::UnitKind::Spearman, protocol::UnitKind::Crossbowman];
+    let mut id = 100_000;
+    let mut armies: Vec<Vec<u32>> = Vec::new();
+    for (player, home) in [(1u32, spawns[0]), (2, spawns[1])] {
+        let mut ids = Vec::new();
+        // Freie Felder in Ringen um den Startpunkt (abseits des Bergfrieds).
+        let mut r = 8i64;
+        while ids.len() < per_side as usize && r < 80 {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    if dx.abs().max(dy.abs()) != r || ids.len() >= per_side as usize {
+                        continue;
+                    }
+                    let (x, y) = (home.0 as i64 + dx, home.1 as i64 + dy);
+                    if x < 0 || y < 0 || !world.map.nav.is_open(x as i32, y as i32) {
+                        continue;
+                    }
+                    let kind = kinds[ids.len() % kinds.len()];
+                    world.units.push(crate::world::Unit::new(id, player, kind, (x as f32 + 0.5, y as f32 + 0.5)));
+                    ids.push(id);
+                    id += 1;
+                }
+            }
+            r += 1;
+        }
+        armies.push(ids);
+    }
+    let (ticks, _) = tokio::sync::broadcast::channel(64);
+    // Beide Heere in die Mitte zwischen den Burgen.
+    let mid = ((spawns[0].0 + spawns[1].0) as f32 / 2.0, (spawns[0].1 + spawns[1].1) as f32 / 2.0);
+    for (i, ids) in armies.iter().enumerate() {
+        let cmd = ClientMsg::MoveUnits { unit_ids: ids.clone(), x: mid.0, y: mid.1, fast: None, append: None };
+        apply_command(&mut world, &ticks, i as u32 + 1, cmd).unwrap();
+    }
+    let dt = 0.05;
+    let mut rows: Vec<(u32, PhaseTimes)> = Vec::new();
+    for step in 0..(seconds as f32 / dt) as u32 {
+        let started = Instant::now();
+        let mut phases = PhaseTimes::default();
+        world.phase_us = PhaseTimes::default();
+        world.step(dt);
+        phases.merge(&world.phase_us);
+        phases.time(Phase::Send, || {
+            let _ = world.take_events();
+            let _ = world.take_dirty_stocks();
+            let _ = world.snapshot();
+        });
+        rows.push((started.elapsed().as_micros() as u32, phases));
+        if step % (10 * 20) == 0 {
+            let last: Vec<u32> = rows.iter().rev().take(200).map(|r| r.0).collect();
+            let avg = last.iter().sum::<u32>() as f32 / last.len() as f32 / 1000.0;
+            let max = *last.iter().max().unwrap() as f32 / 1000.0;
+            println!("s {:>3}: {} Einheiten, Schnitt {avg:.2} ms, Spitze {max:.1} ms", step / 20, world.units.len());
+        }
+    }
+    report(rows);
+}
+
+/// Rechenzeit je Teilschritt zusammenfassen: Schnitt, Spitze, langsamste Ticks.
+fn report(mut rows: Vec<(u32, crate::profile::PhaseTimes)>) {
+    use crate::profile::{PHASE_COUNT, PHASE_NAMES};
     let n = rows.len() as f32;
     let mut sum = [0u64; PHASE_COUNT];
     let mut max = [0u32; PHASE_COUNT];

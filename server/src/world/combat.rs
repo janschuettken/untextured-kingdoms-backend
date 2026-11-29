@@ -87,6 +87,41 @@ const HIT_HEIGHT: f32 = 0.8;
 /// Bündnis eines Spielers: (true, Bündnis) oder allein (false, Spieler).
 type TeamKey = (bool, u32);
 
+/// Einheiten nach Zellen (`CELL` Felder je Seite) für die Suche nach Zielen in der Nähe.
+/// Ein flaches Feld statt einer HashMap: bei 1000 Einheiten in einer Schlacht fragt jeder
+/// Kämpfer jeden Takt mehrere Zellen ab, das Hashen kostete dort spürbar Zeit.
+pub(super) struct UnitGrid {
+    w: i32,
+    h: i32,
+    cells: Vec<Vec<usize>>,
+    /// Bündnis je Einheit (Index wie `units`), damit die Suche nicht für jeden Nachbarn nachschlägt.
+    team: Vec<TeamKey>,
+    /// Höhe der Füße je Einheit (`feet_h`), einmal je Takt statt für jedes Paar.
+    feet: Vec<f32>,
+}
+
+impl UnitGrid {
+    fn new(map_w: u32, map_h: u32, cell: f32, units: usize) -> UnitGrid {
+        let w = (map_w as f32 / cell).ceil() as i32 + 1;
+        let h = (map_h as f32 / cell).ceil() as i32 + 1;
+        UnitGrid { w, h, cells: vec![Vec::new(); (w * h) as usize], team: vec![(false, 0); units], feet: Vec::new() }
+    }
+
+    fn insert(&mut self, (gx, gy): (i32, i32), k: usize, team: TeamKey) {
+        let (gx, gy) = (gx.clamp(0, self.w - 1), gy.clamp(0, self.h - 1));
+        self.cells[(gy * self.w + gx) as usize].push(k);
+        self.team[k] = team;
+    }
+
+    /// Einheiten in Zelle (gx, gy); außerhalb der Karte keine.
+    pub(super) fn get(&self, &(gx, gy): &(i32, i32)) -> Option<&Vec<usize>> {
+        if gx < 0 || gy < 0 || gx >= self.w || gy >= self.h {
+            return None;
+        }
+        Some(&self.cells[(gy * self.w + gx) as usize])
+    }
+}
+
 impl World {
     /// Lebenspunkte einer Einheit (0 = hat keine, z. B. Träger).
     /// Wie viele Geländestufen steht `u` höher als `t` (negativ: tiefer)? Wehrgänge zählen mit.
@@ -317,9 +352,9 @@ impl World {
         // Wer kämpfen kann (hat Werte) und wer von selbst angreift (hat Schaden und Reichweite).
         let mut fighters = Vec::new();
         let mut ordered = Vec::new();
-        let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        let mut grid = UnitGrid::new(self.map.width, self.map.height, CELL, self.units.len());
         let mut teams: Vec<TeamKey> = Vec::new();
-        let mut index: HashMap<u32, usize> = HashMap::new();
+        let mut index: HashMap<u32, usize> = HashMap::with_capacity(self.units.len());
         for (k, u) in self.units.iter_mut().enumerate() {
             index.insert(u.id, k);
             let Some(def) = self.economy.unit(u.kind) else { continue };
@@ -346,7 +381,7 @@ impl World {
             if !teams.contains(&team) {
                 teams.push(team);
             }
-            grid.entry(((u.pos.0 / CELL) as i32, (u.pos.1 / CELL) as i32)).or_default().push(k);
+            grid.insert(((u.pos.0 / CELL) as i32, (u.pos.1 / CELL) as i32), k, team);
             // Nach dem Sturz vom Pferd: liegt am Boden und kämpft nicht.
             if u.down > 0.0 {
                 continue;
@@ -361,6 +396,7 @@ impl World {
                 fighters.push(k);
             }
         }
+        grid.feet = self.units.iter().map(|u| self.feet_h(u)).collect();
         // Pfeile, die jetzt aufschlagen.
         let mut hits: Vec<Hit> = self.land_projectiles(dt, &index, &grid);
         // Steine und Bolzen der Belagerungsgeräte.
@@ -696,21 +732,33 @@ impl World {
     /// Nächste feindliche Einheit, die Einheit `k` von hier treffen kann. Kämpfer (Soldaten,
     /// König) gehen vor Zivilisten; `only_fighters`: nur Kämpfer.
     /// Fernkämpfer: nur wen Wurfbahn bzw. Sichtlinie erreicht (mit der Bahn dazu).
-    fn nearest_foe(&self, k: usize, grid: &HashMap<(i32, i32), Vec<usize>>, only_fighters: bool) -> Option<(usize, Option<super::ballistics::Flight>)> {
+    fn nearest_foe(&self, k: usize, grid: &UnitGrid, only_fighters: bool) -> Option<(usize, Option<super::ballistics::Flight>)> {
         let u = &self.units[k];
         let def = self.economy.unit(u.kind)?;
         let ranged = self.economy.is_ranged(def.range);
         let reach = if ranged { self.max_range(def.range) } else { def.range } + REACH;
-        let team = self.team(u.owner);
-        let (cx, cy) = ((u.pos.0 / CELL) as i32, (u.pos.1 / CELL) as i32);
-        let r = (reach / CELL).ceil() as i32;
+        let reach2 = reach * reach;
+        let team = grid.team[k];
+        let melee_levels = self.economy.def.army.melee_max_levels + 0.05;
+        let height_pct = self.economy.def.army.height_range_percent.max(0.0);
+        // Nur die Zellen, die der Kreis um die Einheit berührt (im Nahkampf meist zwei mal zwei).
+        let (gx0, gx1) = (((u.pos.0 - reach) / CELL).floor() as i32, ((u.pos.0 + reach) / CELL).floor() as i32);
+        let (gy0, gy1) = (((u.pos.1 - reach) / CELL).floor() as i32, ((u.pos.1 + reach) / CELL).floor() as i32);
+        // Kann der Angreifer diese Art (beritten oder nicht) überhaupt verletzen? Je Art nur einmal rechnen.
+        let mut hurts: Vec<(UnitKind, bool, bool)> = Vec::new();
         // (Zivilist?, Abstand): kleinster gewinnt.
         let mut near: Vec<((bool, f32), usize)> = Vec::new();
-        for gy in cy - r..=cy + r {
-            for gx in cx - r..=cx + r {
+        for gy in gy0..=gy1 {
+            for gx in gx0..=gx1 {
                 for &j in grid.get(&(gx, gy)).map_or(&[][..], |v| v.as_slice()) {
+                    if grid.team[j] == team {
+                        continue;
+                    }
                     let t = &self.units[j];
-                    if self.team(t.owner) == team {
+                    // Abstand zuerst: das ist billig, die meisten Nachbarn fallen hier schon raus.
+                    let (dx, dy) = (t.pos.0 - u.pos.0, t.pos.1 - u.pos.1);
+                    let d2 = dx * dx + dy * dy;
+                    if d2 > reach2 {
                         continue;
                     }
                     let Some(tdef) = self.economy.unit(t.kind) else { continue };
@@ -722,14 +770,24 @@ impl World {
                     if t.kind.is_civilian() && self.inside(t) {
                         continue;
                     }
-                    let d = (t.pos.0 - u.pos.0).hypot(t.pos.1 - u.pos.1);
-                    if d > reach || !self.can_damage(def, t) {
+                    let can = match hurts.iter().find(|h| h.0 == t.kind && h.1 == t.mounted) {
+                        Some(h) => h.2,
+                        None => {
+                            let can = self.can_damage(def, t);
+                            hurts.push((t.kind, t.mounted, can));
+                            can
+                        }
+                    };
+                    if !can {
                         continue;
                     }
-                    if !ranged && !self.melee_reaches(u, t) {
+                    // Wie `melee_reaches` und `range_against`, mit den Höhen dieses Takts.
+                    let levels = (grid.feet[k] - grid.feet[j]) / super::ballistics::LEVEL_HEIGHT;
+                    if !ranged && !(t.on_wall == u.on_wall && levels.abs() <= melee_levels) {
                         continue;
                     }
-                    if ranged && d > self.range_against(u, t, def.range) + REACH {
+                    let d = d2.sqrt();
+                    if ranged && d > def.range * (1.0 + height_pct / 100.0 * levels.max(0.0)) + REACH {
                         continue;
                     }
                     let key = (civilian, d);
@@ -737,11 +795,14 @@ impl World {
                 }
             }
         }
+        if !ranged {
+            // Nahkampf braucht keine Wurfbahn: der Nächste genügt, ohne zu sortieren.
+            // Bei Gleichstand der Erste, wie beim (stabilen) Sortieren.
+            let closer = |a: &((bool, f32), usize), b: &((bool, f32), usize)| a.0.0.cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)).is_lt();
+            return near.into_iter().reduce(|best, n| if closer(&n, &best) { n } else { best }).map(|(_, j)| (j, None));
+        }
         near.sort_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
         near.into_iter().find_map(|(_, j)| {
-            if !ranged {
-                return Some((j, None));
-            }
             let t = &self.units[j];
             self.flight(u, t, self.range_against(u, t, def.range)).map(|f| (j, Some(f)))
         })
@@ -880,7 +941,7 @@ impl World {
 
     /// Pfeile weiterfliegen lassen; wer beim Aufschlag am Einschlagpunkt steht, wird getroffen:
     /// das Ziel, sonst der nächste Feind des Schützen dort, dem er schaden kann.
-    fn land_projectiles(&mut self, dt: f32, index: &HashMap<u32, usize>, grid: &HashMap<(i32, i32), Vec<usize>>) -> Vec<Hit> {
+    fn land_projectiles(&mut self, dt: f32, index: &HashMap<u32, usize>, grid: &UnitGrid) -> Vec<Hit> {
         if self.projectiles.is_empty() {
             return Vec::new();
         }

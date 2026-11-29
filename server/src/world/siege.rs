@@ -722,7 +722,7 @@ impl World {
     }
 
     /// Belagerungsgeräte zielen und schießen (Teil von `step_combat`). Liefert die Schüsse.
-    pub(super) fn siege_fire(&mut self, dt: f32, grid: &HashMap<(i32, i32), Vec<usize>>, cell: f32) -> Vec<Shot> {
+    pub(super) fn siege_fire(&mut self, dt: f32, grid: &super::combat::UnitGrid, cell: f32) -> Vec<Shot> {
         let devices: Vec<usize> = (0..self.units.len()).filter(|&k| self.units[k].kind.is_siege()).collect();
         if devices.is_empty() {
             return Vec::new();
@@ -913,7 +913,7 @@ impl World {
     }
 
     /// Steine und Bolzen, die jetzt einschlagen: (Treffer auf Einheiten, Treffer auf Gebäude).
-    pub(super) fn land_siege(&mut self, dt: f32, grid: &HashMap<(i32, i32), Vec<usize>>, cell: f32) -> (Vec<super::combat::Hit>, Vec<(u32, UnitKind, u32)>) {
+    pub(super) fn land_siege(&mut self, dt: f32, grid: &super::combat::UnitGrid, cell: f32) -> (Vec<super::combat::Hit>, Vec<(u32, UnitKind, u32)>) {
         if self.siege_shots.is_empty() {
             return (Vec::new(), Vec::new());
         }

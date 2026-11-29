@@ -158,6 +158,8 @@ pub struct Computer {
     failed_power: HashMap<u32, f32>,
     /// Holzfäller versetzen, Brücken: wann wieder prüfen, wie viele Brücken schon.
     next_relocate: f32,
+    /// Holzfäller, für die zuletzt kein neuer Platz zu finden war: erst ab dieser Zeit wieder suchen.
+    relocate_skip: HashMap<u32, f32>,
     next_bridge: f32,
     bridges: u32,
 }
@@ -208,6 +210,7 @@ impl Computer {
             fail_army: 0,
             failed_power: HashMap::new(),
             next_relocate: 60.0,
+            relocate_skip: HashMap::new(),
             next_bridge: 0.0,
             bridges: 0,
         }
@@ -994,6 +997,18 @@ impl Computer {
         if self.profile.roads_to_producers {
             tiles.extend(self.producer_road(world, layout));
         }
+        // Was in diesem Durchgang schon gesetzt wurde, steht noch nicht in `world`: dort keinen
+        // Weg planen, der Server lehnte ihn als belegt ab.
+        let planned: Vec<(u32, u32, u32, u32)> = cmds
+            .iter()
+            .filter_map(|c| match *c {
+                ClientMsg::PlaceBuilding { kind, x, y, rotation, .. } if !is_road(world, kind) => {
+                    let (w, h) = world.economy.building(kind).map_or((1, 1), |d| (d.w, d.h));
+                    Some(if rotation % 2 == 1 { (x, y, h, w) } else { (x, y, w, h) })
+                }
+                _ => None,
+            })
+            .collect();
         let mut placed = 0;
         for (x, y) in tiles {
             // Fehlt der Stein fürs Pflaster, tut es auch ein Holzweg.
@@ -1009,6 +1024,9 @@ impl Computer {
                 continue;
             }
             let (x, y) = (x as u32, y as u32);
+            if planned.iter().any(|&(bx, by, bw, bh)| x >= bx && y >= by && x < bx + bw && y < by + bh) {
+                continue;
+            }
             match world.buildings.iter().find(|b| x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) {
                 None => {
                     if world.check_placement(p, kind, (x, y), 0, 1).is_err() {

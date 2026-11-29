@@ -275,6 +275,13 @@ impl Unit {
 /// Abstand der Plätze in einer Formation (Felder).
 const FORMATION_GAP: f32 = 0.6;
 
+/// Neuplanen nach Toren, Mauern und Gebäuden: bei weniger Einheiten im Spiel alle sofort ...
+const REPLAN_ALL_BELOW: usize = 300;
+/// ... sonst so viele mindestens sofort ...
+const REPLAN_MIN: usize = 8;
+/// ... und danach nur, solange dieser Takt dafür noch Zeit hat (Rest im nächsten Takt).
+const REPLAN_BUDGET: std::time::Duration = std::time::Duration::from_millis(4);
+
 pub struct World {
     pub map: GameMap,
     pub units: Vec<Unit>,
@@ -379,6 +386,10 @@ pub struct World {
     replan_pending: Option<(f64, f64)>,
     /// Uhr dafür (Sekunden Spielzeit, läuft auch nach Spielende weiter).
     replan_clock: f64,
+    /// Einheiten (Ids), die noch neu planen sollen. Abgearbeitet mit Zeitgrenze je Takt
+    /// (`REPLAN_BUDGET`), damit ein Tor oder eine Mauer bei 1000 laufenden Einheiten keinen
+    /// Takt von einer halben Sekunde macht.
+    replan_queue: HashSet<u32>,
     /// Sekunden seit dem letzten Feuer-Takt (Schaden, Überspringen), siehe `fire.rs`.
     fire_clock: f32,
 }
@@ -480,6 +491,7 @@ impl World {
             game_seconds: 0.0,
             replan_pending: None,
             replan_clock: 0.0,
+            replan_queue: HashSet::new(),
             fire_clock: 0.0,
             respawn_clock: HashMap::new(),
             alerts: alerts::Alerts::default(),
@@ -846,6 +858,14 @@ impl World {
             return Err(Text::new("error.not_enough"));
         }
         Ok(())
+    }
+
+    /// Wie `check_placement`, aber ohne zu prüfen, ob das Lager reicht. Für die Bauplatzsuche
+    /// der KI: ob sie sich das Gebäude leisten kann, weiß sie vorher, und beim Versetzen
+    /// (Holzfäller umziehen) gelten ohnehin die Umzugskosten. Mit den Baukosten fiel dort
+    /// jede Stelle durch, und die Suche lief jedes Mal über die ganze Gegend.
+    pub fn check_site_free(&self, player: u32, kind: BuildingKind, (x, y): (u32, u32), rotation: u8, level: u8) -> Result<(), Refusal> {
+        self.placement_plan(player, kind, (x, y), rotation, level, false).map(|_| ())
     }
 
     /// Darf der Spieler noch eins davon bauen (`max_per_player`)? Hängt nicht vom Ort ab,
@@ -1400,10 +1420,11 @@ impl World {
         self.replan_clock += dt as f64;
         // Blockaden, nach denen niemand `replan_all` gerufen hat, sind schon erledigt.
         self.map.nav.newly_blocked.clear();
-        let Some((first, last)) = self.replan_pending else { return };
         let delay = self.economy.def.movement.replan_delay_seconds as f64;
-        if self.replan_clock - last >= delay || self.replan_clock - first >= 2.0 * delay {
-            self.replan_now();
+        match self.replan_pending {
+            Some((first, last)) if self.replan_clock - last >= delay || self.replan_clock - first >= 2.0 * delay => self.replan_now(),
+            // Was in früheren Takten nicht mehr dran kam.
+            _ => self.work_replan_queue(),
         }
     }
 
@@ -1432,9 +1453,10 @@ impl World {
                 cells.contains(&(p.0.floor() as i32, p.1.floor() as i32))
             })
         };
-        let affected: Vec<usize> = (0..self.units.len())
-            .filter(|&k| {
-                let u = &self.units[k];
+        let affected: Vec<u32> = self
+            .units
+            .iter()
+            .filter(|u| {
                 let mut at = u.pos;
                 u.path.iter().any(|&next| {
                     let hit = hits(at, next);
@@ -1442,26 +1464,57 @@ impl World {
                     hit
                 })
             })
+            .map(|u| u.id)
             .collect();
-        for k in affected {
-            self.replan_unit(k);
-        }
+        self.replan_queue.extend(affected);
+        self.work_replan_queue();
     }
 
-    /// Sofort alle laufenden (und vor einem Hindernis wartenden) Einheiten neu planen.
+    /// Alle laufenden (und vor einem Hindernis wartenden) Einheiten neu planen: gleich, so weit
+    /// die Zeit dieses Takts reicht, der Rest in den nächsten Takten.
     fn replan_now(&mut self) {
         self.replan_pending = None;
         self.map.nav.newly_blocked.clear();
+        let due: Vec<u32> = self.units.iter().filter(|u| Self::wants_replan(u)).map(|u| u.id).collect();
+        self.replan_queue.extend(due);
+        self.work_replan_queue();
+    }
+
+    /// Hat die Einheit einen Weg, der neu gesucht werden sollte? Soldaten, die vor einem Hindernis
+    /// (z. B. geschlossenem Tor) warten, versuchen es erneut; Träger und Arbeiter nur, solange
+    /// sie unterwegs sind.
+    fn wants_replan(u: &Unit) -> bool {
+        let Some(target) = u.target else { return false };
+        let waiting = !u.is_civilian() && (u.pos.0 - target.0).abs() + (u.pos.1 - target.1).abs() > 0.05;
+        !u.path.is_empty() || waiting
+    }
+
+    /// Wartende Neuplanungen abarbeiten. Kleine Spiele (unter `REPLAN_ALL_BELOW` Einheiten) wie
+    /// vorher alle sofort; sonst mindestens `REPLAN_MIN`, danach bis `REPLAN_BUDGET` um ist.
+    fn work_replan_queue(&mut self) {
+        if self.replan_queue.is_empty() {
+            return;
+        }
+        let started = std::time::Instant::now();
+        let mut done = 0;
         for k in 0..self.units.len() {
-            let u = &self.units[k];
-            let Some(target) = u.target else { continue };
-            // Soldaten, die vor einem Hindernis (z. B. geschlossenem Tor) warten, versuchen es
-            // erneut; Träger und Arbeiter nur, solange sie unterwegs sind.
-            let waiting = !u.is_civilian() && (u.pos.0 - target.0).abs() + (u.pos.1 - target.1).abs() > 0.05;
-            if !u.path.is_empty() || waiting {
+            if !self.replan_queue.remove(&self.units[k].id) {
+                continue;
+            }
+            // Inzwischen angekommen oder neuer Befehl ohne Weg: nichts mehr zu tun.
+            if Self::wants_replan(&self.units[k]) {
                 self.replan_unit(k);
+                done += 1;
+            }
+            if self.replan_queue.is_empty() {
+                return;
+            }
+            if done >= REPLAN_MIN && self.units.len() >= REPLAN_ALL_BELOW && started.elapsed() >= REPLAN_BUDGET {
+                return;
             }
         }
+        // Einmal ganz durch: was noch drin ist, gibt es nicht mehr.
+        self.replan_queue.clear();
     }
 
     fn replan_unit(&mut self, k: usize) {
