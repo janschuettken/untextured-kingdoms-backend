@@ -12,6 +12,8 @@ use crate::world::{level_cost, World};
 
 /// So oft prüft er, ob ein Holzfäller noch Wald in der Nähe hat.
 const RELOCATE_SECONDS: f32 = 30.0;
+/// Kein Platz für einen Holzfäller gefunden: so lange nicht erneut suchen (die Suche ist teuer).
+const RELOCATE_RETRY_SECONDS: f32 = 300.0;
 /// So weit (Felder vom Gebäuderand) muss noch Wald stehen, sonst zieht der Holzfäller um.
 const FOREST_NEAR: i64 = 12;
 /// Weniger Waldfelder als das in der Nähe: abgeholzt.
@@ -137,7 +139,12 @@ impl Computer {
         self.next_relocate = self.clock + RELOCATE_SECONDS;
         let p = self.player;
         let (w, h) = (world.map.width as i64, world.map.height as i64);
+        let clock = self.clock;
+        self.relocate_skip.retain(|_, until| *until > clock);
         for b in world.buildings.iter().filter(|b| b.owner == p && b.kind == BuildingKind::Woodcutter) {
+            if self.relocate_skip.contains_key(&b.id) {
+                continue;
+            }
             let (x0, y0, x1, y1) = (b.x as i64, b.y as i64, (b.x + b.w) as i64 - 1, (b.y + b.h) as i64 - 1);
             if forest_near(world, x0, y0, x1, y1, FOREST_NEAR) >= FOREST_MIN {
                 continue;
@@ -167,11 +174,23 @@ impl Computer {
                     }
                 }
             }
-            let Some(near) = target else { continue };
-            let Some((x, y, rotation)) = layout::find_site(world, p, BuildingKind::Woodcutter, layout, Some(near)) else { continue };
+            // Kein Wald, kein Platz oder dort zu wenig Wald: diesen Holzfäller eine Weile in Ruhe
+            // lassen und erst bei der nächsten Prüfung den nächsten versuchen. Sonst sucht er
+            // jede halbe Minute für jeden abgeholzten Holzfäller die ganze Gegend ab
+            // (mehrere hundert Millisekunden auf großen Karten).
+            let retry = clock + RELOCATE_RETRY_SECONDS;
+            let Some(near) = target else {
+                self.relocate_skip.insert(b.id, retry);
+                continue;
+            };
+            let Some((x, y, rotation)) = layout::find_site(world, p, BuildingKind::Woodcutter, layout, Some(near)) else {
+                self.relocate_skip.insert(b.id, retry);
+                return;
+            };
             let (bw, bh) = if rotation % 2 == 1 { (b.h as i64, b.w as i64) } else { (b.w as i64, b.h as i64) };
             if forest_near(world, x as i64, y as i64, x as i64 + bw - 1, y as i64 + bh - 1, FOREST_NEAR) < FOREST_NEW {
-                continue;
+                self.relocate_skip.insert(b.id, retry);
+                return;
             }
             debug!("Computer {p}: Holzfäller {} zieht um nach {x},{y}", b.id);
             cmds.push(ClientMsg::MoveBuilding { building_id: b.id, x, y, rotation });

@@ -869,7 +869,8 @@ pub fn find_site(
                         if best.is_some_and(|(b, _)| score >= b) {
                             continue;
                         }
-                        if world.check_placement(player, kind, (x as u32, y as u32), rotation, 1).is_err() {
+                        // Ohne Kosten: ob er es sich leisten kann, prüft der Aufrufer (siehe `check_site_free`).
+                        if world.check_site_free(player, kind, (x as u32, y as u32), rotation, 1).is_err() {
                             continue;
                         }
                         best = Some((score, (x as u32, y as u32, rotation)));

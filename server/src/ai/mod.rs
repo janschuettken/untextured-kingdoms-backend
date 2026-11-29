@@ -156,6 +156,8 @@ pub struct Computer {
     failed_power: HashMap<u32, f32>,
     /// Holzfäller versetzen, Brücken: wann wieder prüfen, wie viele Brücken schon.
     next_relocate: f32,
+    /// Holzfäller, für die zuletzt kein neuer Platz zu finden war: erst ab dieser Zeit wieder suchen.
+    relocate_skip: HashMap<u32, f32>,
     next_bridge: f32,
     bridges: u32,
 }
@@ -205,6 +207,7 @@ impl Computer {
             fail_army: 0,
             failed_power: HashMap::new(),
             next_relocate: 60.0,
+            relocate_skip: HashMap::new(),
             next_bridge: 0.0,
             bridges: 0,
         }
