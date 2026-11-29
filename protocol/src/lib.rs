@@ -995,6 +995,10 @@ pub enum UnitKind {
     Ballista,
     /// Belagerungsturm: rollt an eine feindliche Mauer, dockt an, Truppen steigen über ihn hinauf.
     SiegeTower,
+    /// Schutzschild: fahrbare Holzwand, Truppen dahinter werden von vorn seltener getroffen.
+    Mantlet,
+    /// Schutzpavillon: fahrbares Holzdach, Truppen darunter werden von allen Seiten seltener getroffen.
+    Pavilion,
 }
 
 impl UnitKind {
@@ -1005,7 +1009,7 @@ impl UnitKind {
             Spearman | Archer | LightSwordsman => &[Milestone::FirstSoldier],
             Crossbowman | Swordsman => &[Milestone::FirstSoldier, Milestone::FirstMedium],
             Knight => &[Milestone::FirstSoldier, Milestone::FirstHeavy],
-            Catapult | Trebuchet | Ballista | SiegeTower => &[Milestone::FirstSiege],
+            Catapult | Trebuchet | Ballista | SiegeTower | Mantlet | Pavilion => &[Milestone::FirstSiege],
             _ => &[],
         }
     }
@@ -1017,7 +1021,7 @@ impl UnitKind {
 
     /// Belagerungsgeräte: entstehen auf einer Baustelle und brauchen Baumeister als Bedienung.
     pub fn is_siege(self) -> bool {
-        matches!(self, UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower)
+        matches!(self, UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower | UnitKind::Mantlet | UnitKind::Pavilion)
     }
 
     /// Zivilisten: Arbeiter, Träger und Karren. Sie kämpfen nicht, können aber angegriffen werden.
@@ -1856,6 +1860,15 @@ pub struct SiegeDef {
     pub shot_speed: f32,
     /// Belagerungsturm: dockt an Mauern mit Wehrgang an und wird zur Treppe hinauf.
     pub docks: bool,
+    /// Deckung: so viel Prozent der Schüsse und Würfe auf eigene oder verbündete Truppen in
+    /// der Nähe gehen daneben (Schutzschild, Schutzpavillon). 0 = gibt keine Deckung.
+    pub cover_percent: u32,
+    /// So nah (Felder) müssen die Truppen am Gerät stehen.
+    pub cover_radius: f32,
+    /// Nur gegen Schüsse von vorn: das Gerät muss zwischen Schütze und Ziel stehen (Schild).
+    pub cover_front: bool,
+    /// Höchstens so viele Truppen haben Deckung (die nächsten zuerst). 0 = alle im Umkreis.
+    pub cover_units: u32,
 }
 
 impl Default for SiegeDef {
@@ -1871,6 +1884,10 @@ impl Default for SiegeDef {
             on_towers: false,
             shot_speed: 15.0,
             docks: false,
+            cover_percent: 0,
+            cover_radius: 0.0,
+            cover_front: false,
+            cover_units: 0,
         }
     }
 }

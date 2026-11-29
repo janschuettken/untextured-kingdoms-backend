@@ -1875,7 +1875,7 @@ impl World {
                 UnitKind::Cart | UnitKind::TradeCart => cart * civil[k],
                 UnitKind::Worker => worker * civil[k],
                 UnitKind::Spearman | UnitKind::Archer | UnitKind::Crossbowman | UnitKind::LightSwordsman | UnitKind::Swordsman | UnitKind::Knight | UnitKind::Healer | UnitKind::Builder => soldier[k],
-                UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower => siege[k],
+                UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower | UnitKind::Mantlet | UnitKind::Pavilion => siege[k],
             };
             // Zu Pferd mindestens so schnell wie das Pferd; nach einem Sturz liegt man still.
             let full = if unit.down > 0.0 { 0.0 } else if unit.mounted { full.max(horse) } else { full };

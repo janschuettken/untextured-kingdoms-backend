@@ -43,4 +43,21 @@ shot_speed: number,
 /**
  * Belagerungsturm: dockt an Mauern mit Wehrgang an und wird zur Treppe hinauf.
  */
-docks: boolean, };
+docks: boolean, 
+/**
+ * Deckung: so viel Prozent der Schüsse und Würfe auf eigene oder verbündete Truppen in
+ * der Nähe gehen daneben (Schutzschild, Schutzpavillon). 0 = gibt keine Deckung.
+ */
+cover_percent: number, 
+/**
+ * So nah (Felder) müssen die Truppen am Gerät stehen.
+ */
+cover_radius: number, 
+/**
+ * Nur gegen Schüsse von vorn: das Gerät muss zwischen Schütze und Ziel stehen (Schild).
+ */
+cover_front: boolean, 
+/**
+ * Höchstens so viele Truppen haben Deckung (die nächsten zuerst). 0 = alle im Umkreis.
+ */
+cover_units: number, };

@@ -71,6 +71,15 @@ fn fill_from_builtin(def: &mut EconomyDef) {
     for u in &builtin.units {
         if !def.units.iter().any(|x| x.kind == u.kind) {
             def.units.push(u.clone());
+            // Neues Belagerungsgerät: auf derselben Stufe freischalten wie eingebaut.
+            for b in &builtin.buildings {
+                for (i, _) in b.levels.iter().enumerate().filter(|(_, l)| l.siege.contains(&u.kind)) {
+                    let level = def.buildings.iter_mut().find(|x| x.kind == b.kind).and_then(|x| x.levels.get_mut(i));
+                    if let Some(level) = level.filter(|l| !l.siege.contains(&u.kind)) {
+                        level.siege.push(u.kind);
+                    }
+                }
+            }
         }
     }
 }

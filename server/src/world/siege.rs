@@ -1404,4 +1404,31 @@ mod tests {
         assert_eq!(w.hub_amount(store, Good::Arrows), cap * per, "passt alles hinein");
         assert_eq!(w.hub_total(store), cap, "belegt genau den Platz");
     }
+
+    /// Schaden am zähen Speerträger von Spieler 2 nach `seconds`, mit einem Gerät von Spieler 2 bei `dev`.
+    fn sheltered_damage(dev: Option<(UnitKind, (f32, f32))>, seconds: f32) -> u32 {
+        let mut w = archer_world();
+        w.set_rules(protocol::GameRules { arrows: false, siege_ammo: true });
+        if let Some((kind, pos)) = dev {
+            w.units.push(Unit::new(9400, 2, kind, pos));
+        }
+        // Gezielt auf den Speerträger, nicht auf das Gerät.
+        assert!(w.order_attack(1, &[9300], protocol::AttackTarget::Unit { id: 9301 }));
+        archer_duel(&mut w, seconds);
+        w.units.iter().find(|u| u.id == 9301).unwrap().damage
+    }
+
+    #[test]
+    fn schutzschild_und_pavillon_lassen_schuesse_danebengehen() {
+        let open = sheltered_damage(None, 30.0);
+        assert!(open > 0);
+        // Pavillon über dem Ziel: von allen Seiten Deckung.
+        let roof = sheltered_damage(Some((UnitKind::Pavilion, (48.5, 30.5))), 30.0);
+        assert!(roof * 2 < open, "Pavillon: deutlich weniger Treffer ({roof} von {open})");
+        // Schild zwischen Schütze und Ziel hilft, hinter dem Ziel nicht.
+        let front = sheltered_damage(Some((UnitKind::Mantlet, (47.0, 30.5))), 30.0);
+        assert!(front * 2 < open, "Schild vorn: weniger Treffer ({front} von {open})");
+        let back = sheltered_damage(Some((UnitKind::Mantlet, (50.0, 30.5))), 30.0);
+        assert!(back * 10 > open * 7, "Schild hinten: keine Deckung ({back} von {open})");
+    }
 }

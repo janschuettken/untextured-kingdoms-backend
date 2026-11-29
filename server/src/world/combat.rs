@@ -254,6 +254,51 @@ impl World {
             .min(100)
     }
 
+    /// Deckung durch eigene oder verbündete Schutzschilde und Schutzpavillons in der Nähe (Prozent).
+    /// Der Schild hilft nur, wenn er zwischen Schütze und Ziel steht (höchstens 60° daneben).
+    pub(super) fn shelter_of(&self, j: usize, attacker: u32) -> u32 {
+        let t = &self.units[j];
+        if t.kind.is_siege() || t.on_wall {
+            return 0;
+        }
+        let from = self.units.iter().find(|u| u.id == attacker).map(|u| u.pos);
+        let mut best = 0;
+        for dev in self.units.iter().filter(|d| d.kind.is_siege() && d.down <= 0.0) {
+            let Some(sd) = self.economy.unit(dev.kind).and_then(|d| d.siege.as_ref()) else { continue };
+            if sd.cover_percent <= best || sd.cover_radius <= 0.0 || !self.allied(dev.owner, t.owner) {
+                continue;
+            }
+            let (dx, dy) = (dev.pos.0 - t.pos.0, dev.pos.1 - t.pos.1);
+            let d = dx.hypot(dy);
+            if d > sd.cover_radius {
+                continue;
+            }
+            if sd.cover_front {
+                let Some(f) = from else { continue };
+                let (fx, fy) = (f.0 - t.pos.0, f.1 - t.pos.1);
+                let fl = fx.hypot(fy);
+                // Direkt am Schild zählt jede Richtung nach vorn; sonst höchstens 60° daneben.
+                if fl <= 0.0 || (d > 0.3 && (dx * fx + dy * fy) / (d * fl) < 0.5) {
+                    continue;
+                }
+            }
+            if sd.cover_units > 0 {
+                // Nur die nächsten Truppen passen dahinter bzw. darunter.
+                let closer = self
+                    .units
+                    .iter()
+                    .filter(|u| u.id != t.id && !u.kind.is_siege() && u.crew_of.is_none() && !u.on_wall && self.allied(dev.owner, u.owner))
+                    .filter(|u| (u.pos.0 - dev.pos.0).hypot(u.pos.1 - dev.pos.1) < d)
+                    .count();
+                if closer >= sd.cover_units as usize {
+                    continue;
+                }
+            }
+            best = sd.cover_percent;
+        }
+        best.min(100)
+    }
+
     /// Zufall mit `percent` von 100 (Deckung: geht der Schuss daneben? Reiter: trifft es das Pferd?)
     fn misses(&mut self, percent: u32) -> bool {
         if percent == 0 {
@@ -553,7 +598,7 @@ impl World {
         for (j, attacker, kind, by, ranged) in hits {
             // Das Ziel merkt sich, wer es angreift (auch wenn der Schuss danebengeht).
             self.units[j].attacked_by = Some((attacker, 0.0));
-            let cover = if ranged { self.cover_of(&self.units[j]) } else { 0 };
+            let cover = if ranged { self.cover_of(&self.units[j]).max(self.shelter_of(j, attacker)) } else { 0 };
             if self.misses(cover) {
                 continue;
             }
