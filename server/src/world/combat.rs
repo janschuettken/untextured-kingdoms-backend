@@ -376,6 +376,8 @@ impl World {
         let mut shots: Vec<Shot> = self.siege_fire(dt, &grid, CELL);
         // Schützen, die einen Pfeil verschossen haben (Köcher).
         let mut spent: Vec<usize> = Vec::new();
+        // Brandpfeile: (Schütze, Gebäude).
+        let mut fire_arrows: Vec<(usize, u32)> = Vec::new();
         // Angriffsbefehle: hingehen, verfolgen, zuschlagen.
         for k in ordered {
             let u = &self.units[k];
@@ -463,8 +465,43 @@ impl World {
                 u.target = Some(u.pos);
                 continue;
             };
+            // Anzünden mit Brandpfeilen: Schützen mit Brandpfeilen im Köcher schießen aus der Entfernung.
+            if igniting && ranged && self.can_fire_arrow(u, def) {
+                let AttackTarget::Building { id } = order else { continue };
+                if self.buildings.iter().find(|b| b.id == id).is_none_or(|b| b.fire > 0.0 || !self.burnable(b)) {
+                    // Brennt schon: fertig, stehen bleiben.
+                    let u = &mut self.units[k];
+                    u.attack_order = None;
+                    u.ignite = false;
+                    continue;
+                }
+                if dist <= reach {
+                    let u = &mut self.units[k];
+                    let was_moving = !u.path.is_empty();
+                    u.path.clear();
+                    u.layers.clear();
+                    u.target = Some(u.pos);
+                    if (was_moving && !(u.mounted || def.attack_moving)) || !may_attack(def, u.mounted, false) {
+                        continue;
+                    }
+                    // Brandpfeile statt normaler Pfeile: der Köcher bleibt.
+                    if u.attack_cooldown <= 0.0 {
+                        u.attack_cooldown = def.attack_seconds;
+                        u.strikes = u.strikes.wrapping_add(1);
+                        building_hits.push((id, u.kind, u.owner));
+                        fire_arrows.push((k, id));
+                    }
+                    continue;
+                }
             // Anzünden: mit der Fackel direkt ans Gebäude (wie im Nahkampf, auch bei Schützen).
-            if igniting {
+            } else if igniting {
+                if def.ignite_seconds <= 0.0 {
+                    // Keine Fackel und kein Pech: nichts zu machen.
+                    let u = &mut self.units[k];
+                    u.attack_order = None;
+                    u.ignite = false;
+                    continue;
+                }
                 let melee = self.economy.def.army.melee_range.min(def.range).max(1.0) + REACH;
                 if dist <= melee {
                     let u = &mut self.units[k];
@@ -558,6 +595,11 @@ impl World {
             self.projectiles.push(arrow);
             let shooter = self.units[k].id;
             self.units[j].attacked_by = Some((shooter, 0.0));
+        }
+        for (k, id) in fire_arrows {
+            if let Some(shot) = self.shoot_fire_arrow(k, id) {
+                shots.push(shot);
+            }
         }
         if !shots.is_empty() {
             self.events.push(ServerMsg::Shots { shots });
@@ -830,6 +872,7 @@ impl World {
                 super::ballistics::Flight::Straight => None,
             },
             seconds,
+            fire: false,
         };
         let arrow = Projectile { shooter: u.id, owner: u.owner, kind: u.kind, target: t.id, to, to_feet, left: seconds };
         (shot, arrow)

@@ -312,7 +312,11 @@ impl World {
         }
         let needy: Vec<(usize, protocol::Good)> = (0..self.units.len())
             .filter(|&k| self.units[k].crew_of.is_none())
-            .filter_map(|k| self.ammo_need(&self.units[k]).map(|(g, _)| (k, g)))
+            .flat_map(|k| {
+                let normal = self.ammo_need(&self.units[k]).map(|(g, _)| (k, g));
+                let fire = self.fire_arrow_need(&self.units[k]).map(|_| (k, protocol::Good::FireArrows));
+                normal.into_iter().chain(fire.filter(|f| Some(*f) != normal))
+            })
             .collect();
         for (k, good) in needy {
             let (owner, p) = (self.units[k].owner, self.units[k].pos);
@@ -331,7 +335,8 @@ impl World {
                 .map(|(id, _)| id);
             let Some(hub) = hub else { continue };
             let there = self.hub_amount(hub, good).min(self.stocks.get(&owner).map_or(0, |s| s.amount(good)));
-            let Some((_, need)) = self.ammo_need(&self.units[k]) else { continue };
+            let need = if good == protocol::Good::FireArrows { self.fire_arrow_need(&self.units[k]) } else { self.ammo_need(&self.units[k]).filter(|(g, _)| *g == good).map(|(_, n)| n) };
+            let Some(need) = need else { continue };
             let n = need.min(there);
             if n == 0 {
                 continue;
@@ -488,14 +493,29 @@ impl World {
     }
 
     /// Wie viel Nachschub braucht diese Einheit, bis sie wieder voll ist? (Ware, Menge)
+    /// Erst die normale Munition, dann die Brandpfeile.
     pub(super) fn ammo_need(&self, u: &Unit) -> Option<(protocol::Good, u32)> {
-        let (_, per) = self.magazine(u.kind)?;
-        let need = (u.shots_fired * per.amount).saturating_sub(u.ammo_part);
-        (need > 0).then_some((per.good, need))
+        let normal = self.magazine(u.kind).and_then(|(_, per)| {
+            let need = (u.shots_fired * per.amount).saturating_sub(u.ammo_part);
+            (need > 0).then_some((per.good, need))
+        });
+        normal.or_else(|| self.fire_arrow_need(u).map(|n| (protocol::Good::FireArrows, n)))
+    }
+
+    /// So viele Brandpfeile fehlen im Köcher (None = voll oder kann keine schießen).
+    pub(super) fn fire_arrow_need(&self, u: &Unit) -> Option<u32> {
+        let def = self.economy.unit(u.kind)?;
+        let need = if def.fire_arrow_percent > 0.0 { def.fire_shots.saturating_sub(u.fire_shots) } else { 0 };
+        (need > 0).then_some(need)
     }
 
     /// Nachschub anliefern; liefert, wie viel davon gebraucht wurde.
     pub(super) fn load_ammo(&mut self, k: usize, load: GoodAmount) -> u32 {
+        if load.good == protocol::Good::FireArrows {
+            let used = self.fire_arrow_need(&self.units[k]).unwrap_or(0).min(load.amount);
+            self.units[k].fire_shots += used;
+            return used;
+        }
         let Some((good, need)) = self.ammo_need(&self.units[k]) else { return 0 };
         if good != load.good {
             return 0;
@@ -875,7 +895,7 @@ impl World {
                 let t = if steep { (d + root) / (2.0 * aa) } else { (d - root) / (2.0 * aa) };
                 (t, reach)
             });
-            shots.push(Shot { from: u.pos, to, from_wall: u.on_wall, to_wall: ghost.on_wall, kind: u.kind, from_h, to_h, arc, seconds });
+            shots.push(Shot { from: u.pos, to, from_wall: u.on_wall, to_wall: ghost.on_wall, kind: u.kind, from_h, to_h, arc, seconds, fire: false });
             self.siege_shots.push(SiegeShot { shooter: u.id, owner: u.owner, kind: u.kind, to, left: seconds });
             let shooter = u.id;
             let u = &mut self.units[k];

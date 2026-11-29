@@ -164,6 +164,8 @@ pub enum ClientMsg {
         #[serde(default)]
         taler: u32,
     },
+    /// Nur Admin: ein Gebäude anzünden (jedes, das brennen kann, auch eigene).
+    AdminIgnite { building_id: u32 },
     /// Nur Admin: Spieltempo für alle in Prozent (100 = normal, 25 bis 800, 0 = Pause).
     AdminGameSpeed { percent: u32 },
     /// Pause drücken (`true`) oder die eigene Pause wieder aufheben. Das Spiel steht,
@@ -932,6 +934,9 @@ pub struct Shot {
     /// Flugzeit bis zum Aufschlag (Sekunden); erst dann zählt der Treffer auf dem Server.
     #[serde(default)]
     pub seconds: f32,
+    /// Brandpfeil (brennt im Flug).
+    #[serde(default)]
+    pub fire: bool,
 }
 
 /// Ein Heiler behandelt einen Verwundeten.
@@ -1129,6 +1134,10 @@ pub struct UnitState {
     /// Belagerungsgerät mit begrenztem Vorrat: so viele Schüsse sind noch da (sonst None).
     #[serde(default)]
     pub shots_left: Option<u32>,
+    /// Schütze mit Brandpfeilen (`UnitDef::fire_shots`): so viele trägt er gerade (sonst None).
+    #[serde(default)]
+    #[ts(optional)]
+    pub fire_shots: Option<u32>,
     /// Belagerungsturm: liegt an diesem Gebäude (Mauer) an.
     #[serde(default)]
     pub docked_at: Option<u32>,
@@ -1195,6 +1204,11 @@ pub enum Good {
     Salve,
     /// Pfeile und Bolzen vom Pfeilmacher, für Bogen- und Armbrustschützen.
     Arrows,
+    /// Pech aus der Pechsiederei: der Pfeilmacher macht daraus mit Pfeilen Brandpfeile.
+    Pitch,
+    /// Brandpfeile vom Pfeilmacher (Pfeile + Pech). Schützen nehmen sie wie Munition mit
+    /// (`UnitDef::fire_shots`) und schießen sie beim Befehl „Anzünden“.
+    FireArrows,
 }
 
 /// Schadensart eines Angriffs. Jede Rüstung wehrt jede Art unterschiedlich gut ab.
@@ -1344,6 +1358,8 @@ pub enum BuildingKind {
     SpearMaker,
     /// Pfeilmacher: Pfeile aus Holz, einfach zu bauen.
     Fletcher,
+    /// Pechsiederei: Pech aus Holz, für Brandpfeile.
+    PitchMaker,
     Bowyer,
     Tannery,
     Farm,
@@ -1784,6 +1800,13 @@ pub struct UnitDef {
     /// So viele Sekunden braucht die Einheit, um ein Gebäude anzuzünden (Fackel). 0 = kann es nicht.
     #[serde(default)]
     pub ignite_seconds: f32,
+    /// Fernkämpfer: Chance (Prozent je Treffer), dass ein Brandpfeil das Gebäude anzündet.
+    /// 0 = schießt keine Brandpfeile (zündet nur mit der Fackel an).
+    #[serde(default)]
+    pub fire_arrow_percent: f32,
+    /// So viele Brandpfeile trägt die Einheit höchstens (holt sie am Lager oder per Karren).
+    #[serde(default)]
+    pub fire_shots: u32,
     /// Vorrat an Schüssen (Köcher, Steine im Gerät); ist er leer, schießt die Einheit erst nach
     /// Nachschub wieder. 0 = unbegrenzt. Gilt nur, wenn die Spielregel Munition verlangt.
     #[serde(default)]

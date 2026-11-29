@@ -56,6 +56,10 @@ crew_of: number | null,
  */
 shots_left: number | null, 
 /**
+ * Schütze mit Brandpfeilen (`UnitDef::fire_shots`): so viele trägt er gerade (sonst None).
+ */
+fire_shots?: number, 
+/**
  * Belagerungsturm: liegt an diesem Gebäude (Mauer) an.
  */
 docked_at: number | null, 

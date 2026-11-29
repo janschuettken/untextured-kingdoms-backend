@@ -40,6 +40,8 @@ fn default_king(speed: f32) -> UnitDef {
         heal: 0,
         heal_range: 0.0,
         ignite_seconds: 0.0,
+        fire_arrow_percent: 0.0,
+        fire_shots: 0,
         scatter: 0.0,
         siege: None,
     }
@@ -96,7 +98,8 @@ fn builtin_def() -> Option<EconomyDef> {
 /// Format 3: Schadensarten und Rüstung (`damage`, `armor`, `horse_armor`, Stufe `armor`).
 /// Format 4: `build_radius` einmal je Gebäude statt je Stufe.
 /// Format 5: Feuer (`fire`, Stufe `fire_risk`, Einheit `ignite_seconds`, Feuerwache).
-pub const FORMAT: u32 = 5;
+/// Format 6: Brandpfeile (Einheit `fire_arrow_percent`, `fire.arrows_per_pitch`, Pech, Pechsiederei).
+pub const FORMAT: u32 = 6;
 
 /// Werte, die je Gebäudestufe gelten. Fehlen sie in einer Stufe, gilt die Stufe davor.
 const LEVEL_FIELDS: [&str; 15] = [
@@ -288,12 +291,16 @@ impl Economy {
         }
         add_apothecary(&mut def);
         add_arrows(&mut def);
+        add_pitch(&mut def);
         fill_from_builtin(&mut def);
         if old_format {
             add_armor_from_builtin(&mut def);
         }
         if format < 5 {
             add_fire_from_builtin(&mut def);
+        }
+        if format < 6 {
+            add_fire_arrows_from_builtin(&mut def);
         }
         fill_damage(&mut def);
         let mut buildings = HashMap::new();
@@ -710,6 +717,63 @@ fn add_arrows(def: &mut EconomyDef) {
     }
 }
 
+/// Ältere Balancing-Dateien kennen noch kein Pech und keine Brandpfeile: Ware, Lagerplätze,
+/// Platzbedarf und Preis aus den eingebauten Werten (die Pechsiederei kommt über `fill_from_builtin`).
+fn add_pitch(def: &mut EconomyDef) {
+    use protocol::Good;
+    let Some(base) = builtin_def() else { return };
+    for good in [Good::Pitch, Good::FireArrows] {
+        if def.goods.contains(&good) {
+            continue;
+        }
+        def.goods.push(good);
+        for b in def.buildings.iter_mut().filter(|b| !b.hub_goods.is_empty()) {
+            if base.buildings.iter().any(|x| x.kind == b.kind && x.hub_goods.contains(&good)) {
+                b.hub_goods.push(good);
+            }
+        }
+        if !def.per_slot.iter().any(|g| g.good == good) {
+            def.per_slot.extend(base.per_slot.iter().filter(|g| g.good == good));
+        }
+        if !def.market.prices.iter().any(|p| p.good == good) {
+            def.market.prices.extend(base.market.prices.iter().filter(|p| p.good == good));
+        }
+    }
+}
+
+/// Vor Format 6: Brandpfeile der Schützen (Chance, Köcher) und das Rezept beim Pfeilmacher
+/// aus den eingebauten Werten.
+fn add_fire_arrows_from_builtin(def: &mut EconomyDef) {
+    let Some(base) = builtin_def() else { return };
+    for u in &mut def.units {
+        let Some(b) = base.units.iter().find(|x| x.kind == u.kind) else { continue };
+        if u.fire_arrow_percent <= 0.0 {
+            u.fire_arrow_percent = b.fire_arrow_percent;
+        }
+        if u.fire_shots == 0 {
+            u.fire_shots = b.fire_shots;
+        }
+    }
+    for b in &mut def.buildings {
+        let Some(src) = base.buildings.iter().find(|x| x.kind == b.kind) else { continue };
+        for (n, l) in b.levels.iter_mut().enumerate() {
+            for id in &src.at(n as u32 + 1).recipes {
+                if l.recipes.contains(id) {
+                    continue;
+                }
+                let Some(r) = base.recipes.iter().find(|r| &r.id == id) else { continue };
+                // Nur neue Rezepte (das Brandpfeil-Rezept), nicht absichtlich entfernte alte.
+                if r.outputs.iter().any(|o| o.good == protocol::Good::FireArrows) {
+                    l.recipes.push(id.clone());
+                    if !def.recipes.iter().any(|x| &x.id == id) {
+                        def.recipes.push(r.clone());
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Ältere Balancing-Dateien (vor Format 5) kennen kein Feuer: Brandgefahr der Betriebe und
 /// Fackeln der Soldaten aus den eingebauten Werten (Feuerwache und `fire` kommen von selbst).
 fn add_fire_from_builtin(def: &mut EconomyDef) {
@@ -904,7 +968,7 @@ mod tests {
         for b in &eco.def.buildings {
             assert!(eco.building(b.kind).is_some());
         }
-        assert_eq!(eco.def.buildings.len(), 42);
+        assert_eq!(eco.def.buildings.len(), 43);
         assert!(eco.def.buildings.iter().any(|b| b.hub), "ohne Lager kein Transport");
     }
 

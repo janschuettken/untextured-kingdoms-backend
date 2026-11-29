@@ -146,6 +146,9 @@ pub struct Unit {
     /// Belagerungsgerät: angelieferter Nachschub, der noch keinen ganzen Schuss ergibt.
     #[serde(default)]
     ammo_part: u32,
+    /// Brandpfeile im Köcher (siehe `UnitDef::fire_shots`).
+    #[serde(default)]
+    pub(crate) fire_shots: u32,
     /// Belagerungsturm: soll an dieses Gebäude andocken.
     #[serde(default)]
     dock_target: Option<u32>,
@@ -222,6 +225,7 @@ impl Unit {
             perch: None,
             shots_fired: 0,
             ammo_part: 0,
+            fire_shots: 0,
             dock_target: None,
             dock: None,
             ignite: false,
@@ -1966,6 +1970,7 @@ impl World {
                 spraying: u.fire_job.as_ref().is_some_and(|j| j.spraying),
                 igniting: u.torch,
                 shots_left: self.magazine(u.kind).map(|(s, _)| s.saturating_sub(u.shots_fired)),
+                fire_shots: self.economy.unit(u.kind).filter(|d| d.fire_shots > 0 && d.fire_arrow_percent > 0.0).map(|_| u.fire_shots),
             })
             .collect()
     }
