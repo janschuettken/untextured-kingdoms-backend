@@ -77,6 +77,8 @@ pub struct Profile {
     pub man_walls: bool,
     /// Beschädigte Befestigungen reparieren, sobald kein Feind mehr in der Nähe ist.
     pub repair: bool,
+    /// Ist der Ring zu: Burggraben drei Felder vor der Mauer ausheben (vor den Toren frei).
+    pub moat: bool,
     /// Fehlt eine Ware so viele Sekunden lang, baut er einen Betrieb mehr dafür (höchstens
     /// `expand_max` mehr je Art als die Bauliste). `None` = nie.
     pub expand_seconds: Option<f32>,
@@ -200,6 +202,7 @@ impl Profile {
                 tower_spacing: 0,
                 man_walls: false,
                 repair: false,
+                moat: false,
                 expand_seconds: Some(180.0),
                 expand_max: 1,
                 quick_wall: Some(Palisade),
@@ -292,6 +295,7 @@ impl Profile {
                 tower_spacing: 20,
                 man_walls: true,
                 repair: true,
+                moat: false,
                 expand_seconds: Some(120.0),
                 expand_max: 2,
                 quick_wall: Some(Palisade),
@@ -408,6 +412,7 @@ impl Profile {
                 tower_spacing: 12,
                 man_walls: true,
                 repair: true,
+                moat: true,
                 expand_seconds: Some(60.0),
                 expand_max: 3,
                 quick_wall: Some(Palisade),
@@ -504,6 +509,8 @@ impl Profile {
         }
         prof.main_gate = pick(p, &[Gate, Gatehouse], prof.main_gate).unwrap_or(Gate);
         prof.corner_towers = bw(Tower) > 0 && (prof.corner_towers || bw(Tower) >= 200);
+        // Burggraben: die schwere Stufe von sich aus, sonst wer ihn mit mindestens 200 % will.
+        prof.moat = prof.walls && bw(Moat) > 0 && (prof.moat || bw(Moat) >= 200);
         prof.road_kind = prof.road_kind.and_then(|k| pick(p, &[WoodPath, StonePath], k));
         if bw(Market) == 0 {
             prof.trade = None;

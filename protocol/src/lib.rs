@@ -743,6 +743,8 @@ pub enum PreviewLook {
     Wall,
     Road,
     Keep,
+    /// Burggraben (Wasser).
+    Moat,
 }
 
 /// Ob ein Gegner zu Fuß bis an den eigenen Bergfried kommt (eigene Tore gelten als zu,
@@ -1389,6 +1391,10 @@ pub enum BuildingKind {
     Bridge,
     /// Feuerwache: ihre Arbeiter löschen Brände im Umkreis `service_radius`.
     FireStation,
+    /// Burggraben: ein Feld ausgehobener, mit Wasser gefüllter Graben. Wird wie eine Mauer
+    /// in Linien gezogen und sperrt alle Einheiten am Boden. Feinde schütten ihn im
+    /// Nahkampf wieder zu (Lebenspunkte = wie tief er noch ist), Pfeile fliegen darüber.
+    Moat,
 }
 
 /// Gruppe im Baumenü.
