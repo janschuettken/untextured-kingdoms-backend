@@ -22,7 +22,7 @@ mod plans;
 mod profile;
 mod siege;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use protocol::{AiLevel, BuildingCategory, BuildingKind, ClientMsg, Good, GoodAmount, StockState, Text, UnitKind};
 use tracing::debug;
@@ -120,6 +120,8 @@ pub struct Computer {
     extra: HashMap<BuildingKind, u32>,
     /// Türme auf dem Ring, die sich nicht bauen ließen (oben links), bis zu dieser Zeit.
     tower_skip: HashMap<(i64, i64), f32>,
+    /// Grabenfelder, die eben nicht gingen: bis dahin nicht noch einmal versuchen.
+    moat_skip: HashMap<(i64, i64), f32>,
     /// Hat der Mauerring noch offene Stücke, für die gerade Material fehlt oder die er gerade setzt?
     ring_busy: bool,
     /// Ist die eigene Burg zu (alle paar Sekunden neu geprüft)?
@@ -188,6 +190,7 @@ impl Computer {
             short_since: HashMap::new(),
             extra: HashMap::new(),
             tower_skip: HashMap::new(),
+            moat_skip: HashMap::new(),
             closed: false,
             ring_busy: false,
             next_closed_check: 0.0,
@@ -250,7 +253,9 @@ impl Computer {
         };
         let layout = match self.layout.take() {
             Some(l) => l,
-            None => Layout::new(world, keep, self.profile.wall_gap, self.profile.main_gate, self.profile.castle).limit_gates(world, self.profile.max_gates as usize),
+            None => Layout::new(world, keep, self.profile.wall_gap, self.profile.main_gate, self.profile.castle)
+                .limit_gates(world, self.profile.max_gates as usize)
+                .with_moat(self.profile.moat, MOAT_DISTANCE),
         };
         let cmds = self.think_with(world, &layout);
         self.layout = Some(layout);
@@ -799,6 +804,9 @@ impl Computer {
                 }
             }
         }
+        if self.profile.moat {
+            self.dig_moat(world, layout, budget, cmds);
+        }
         if !self.profile.battlements {
             return;
         }
@@ -888,6 +896,35 @@ impl Computer {
             }
         }
         None
+    }
+
+    /// Burggraben vor dem Ring ausheben, ein paar Felder je Überlegung.
+    fn dig_moat(&mut self, world: &World, layout: &Layout, budget: &mut Budget, cmds: &mut Vec<ClientMsg>) {
+        let kind = BuildingKind::Moat;
+        let p = self.player;
+        let mut dug = 0;
+        for (x, y) in moat_tiles(world, layout) {
+            if dug >= self.profile.walls_per_think {
+                break;
+            }
+            if world.building_id_at(x, y) != 0 || self.moat_skip.get(&(x, y)).is_some_and(|&t| self.clock < t) {
+                continue;
+            }
+            if !budget.can_pay(world, kind) {
+                self.short_now.extend(budget.short(world, kind));
+                break;
+            }
+            match world.check_placement(p, kind, (x as u32, y as u32), 0, 1) {
+                Ok(()) => {
+                    budget.pay(world, kind);
+                    cmds.push(ClientMsg::PlaceBuilding { kind, x: x as u32, y: y as u32, rotation: 0, level: 1 });
+                    dug += 1;
+                }
+                Err(_) => {
+                    self.moat_skip.insert((x, y), self.clock + RETRY_SECONDS * 4.0);
+                }
+            }
+        }
     }
 
     /// Beschädigte Befestigungen (und den Bergfried) ausbessern, eine je Überlegung.
@@ -1681,6 +1718,49 @@ impl Budget {
 }
 
 /// Eigene Kämpfer für Wellen, Wache und Posten: Soldaten ohne die Baumeister (die bauen und bedienen Geräte).
+/// Abstand des Burggrabens vom Mauerring (Felder): Türme (3x3) ragen ein Feld hinaus,
+/// dahinter bleibt ein Feld Platz zum Stehen.
+const MOAT_DISTANCE: i64 = 3;
+
+/// Felder des Burggrabens: außerhalb des Rings, genau `MOAT_DISTANCE` Felder (Schachbrett-
+/// Abstand) von der Mauerlinie. Vor jedem Tor und auf den Straßen bleibt eine Lücke, etwas
+/// breiter als das Tor. Belegte Felder lässt `dig_moat` aus (Wege, Betriebe draußen).
+fn moat_tiles(world: &World, layout: &Layout) -> Vec<(i64, i64)> {
+    let ring: HashSet<(i64, i64)> = layout.ring_tiles().into_iter().collect();
+    let gates: Vec<_> = layout.gates().iter().map(|g| Layout::gate_rect(world, g)).collect();
+    let streets: HashSet<(i64, i64)> = layout.street_tiles(true).into_iter().collect();
+    let d = MOAT_DISTANCE;
+    let near_ring = |x: i64, y: i64| (-(d - 1)..d).any(|dy| (-(d - 1)..d).any(|dx| ring.contains(&(x + dx, y + dy))));
+    let in_gap = |x: i64, y: i64| {
+        streets.contains(&(x, y))
+            || gates.iter().any(|g| {
+                let ax = (g.x0 - x).max(x - g.x1).max(0);
+                let ay = (g.y0 - y).max(y - g.y1).max(0);
+                (ax <= 1 && ay <= d) || (ay <= 1 && ax <= d)
+            })
+    };
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for &(rx, ry) in layout.ring_tiles().iter() {
+        for dy in -d..=d {
+            for dx in -d..=d {
+                if dx.abs().max(dy.abs()) != d {
+                    continue;
+                }
+                let (x, y) = (rx + dx, ry + dy);
+                if x < 0 || y < 0 || x >= world.map.width as i64 || y >= world.map.height as i64 {
+                    continue;
+                }
+                if !seen.insert((x, y)) || layout.inside(x, y) || near_ring(x, y) || in_gap(x, y) {
+                    continue;
+                }
+                out.push((x, y));
+            }
+        }
+    }
+    out
+}
+
 fn fighter(kind: UnitKind) -> bool {
     kind.is_soldier() && kind != UnitKind::Builder
 }

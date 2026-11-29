@@ -697,7 +697,8 @@ impl World {
 
     /// Ist dieses Gebäude ein Ziel für Belagerungsgeräte (nicht Wege, nicht Ruinen)?
     fn siege_target(&self, b: &BuildingState) -> bool {
-        b.hp > 0 && self.economy.building(b.kind).is_some_and(|d| !d.is_road())
+        // Burggräben schüttet nur Fußvolk zu.
+        b.hp > 0 && b.kind != BuildingKind::Moat && self.economy.building(b.kind).is_some_and(|d| !d.is_road())
     }
 
     /// Belagerungsgeräte zielen und schießen (Teil von `step_combat`). Liefert die Schüsse.

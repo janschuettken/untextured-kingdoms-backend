@@ -137,6 +137,8 @@ fn schwerer_computer_baut_torhaus_wege_und_grosse_armee() {
     assert!(walls.len() >= 5, "{kinds:?}");
     assert!(walls.iter().filter(|b| b.level >= 2).count() >= 3, "keine Zinnen: {kinds:?}");
     assert!(world.castle_status(1).closed, "Burg offen: {:?} {kinds:?}", world.castle_status(1));
+    // Burggraben vor der Mauer.
+    assert!(count(&world, BuildingKind::Moat) >= 5, "kein Burggraben: {kinds:?}");
     assert!(count(&world, BuildingKind::Market) >= 1);
     assert!(count(&world, BuildingKind::Barracks) >= 2);
     assert!(stock.army.soldiers >= 15, "{:?}", stock.army);

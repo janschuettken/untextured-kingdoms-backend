@@ -873,6 +873,89 @@
       ]
     },
     {
+      "kind": "moat",
+      "category": "fortification",
+      "w": 1,
+      "h": 1,
+      "height": 0.05,
+      "release_after_seconds": 0,
+      "build_radius": 50,
+      "no_entrance": true,
+      "on_walls": false,
+      "on_ramps": true,
+      "first_free": false,
+      "hub_goods": [],
+      "delivery": {
+        "carriers": true,
+        "carts": true,
+        "worker": true
+      },
+      "horse_capacity": 0,
+      "max_span": 0,
+      "enemy_radius": 15,
+      "levels": [
+        {
+          "cost": [
+            {
+              "good": "wood",
+              "amount": 2
+            }
+          ],
+          "recipes": [],
+          "housing": 0,
+          "spawns": [],
+          "trains": [],
+          "siege": [],
+          "max_hp": 200,
+          "workers": 0,
+          "gather_radius": 0,
+          "service_radius": 0,
+          "walkway": false,
+          "stairs": false,
+          "gate_radius": 0,
+          "garrison": 0,
+          "cover_percent": 0,
+          "armor": [
+            {
+              "type": "melee",
+              "min": 0,
+              "block": 0
+            },
+            {
+              "type": "heavy_melee",
+              "min": 0,
+              "block": 0
+            },
+            {
+              "type": "ranged",
+              "min": 0,
+              "block": 1
+            },
+            {
+              "type": "heavy_ranged",
+              "min": 0,
+              "block": 1
+            },
+            {
+              "type": "siege",
+              "min": 0,
+              "block": 1
+            },
+            {
+              "type": "fire",
+              "min": 0,
+              "block": 1
+            }
+          ],
+          "road_speed_percent": 0,
+          "hub_capacity": 0,
+          "fire_risk": 0,
+          "storage_inputs": 0,
+          "storage_outputs": 0
+        }
+      ]
+    },
+    {
       "kind": "storehouse",
       "category": "storage",
       "w": 4,

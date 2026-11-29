@@ -25,6 +25,7 @@ pub use gate::{is_gate, passage_tiles};
 mod gate;
 mod heal;
 mod market;
+mod moat;
 mod gather;
 mod horses;
 mod save;
@@ -815,6 +816,14 @@ impl World {
         self.dirty_buildings.insert(b.id);
         self.replan_all();
         Ok(Some(b))
+    }
+
+    /// Id des Gebäudes auf diesem Feld (0 = frei, auch außerhalb der Karte).
+    pub fn building_id_at(&self, x: i64, y: i64) -> u32 {
+        if x < 0 || y < 0 || x >= self.map.width as i64 || y >= self.map.height as i64 {
+            return 0;
+        }
+        self.occupied[(y as u32 * self.map.width + x as u32) as usize]
     }
 
     /// Prüft, ob der Bau so ginge (Platz, Regeln, Kosten), ohne etwas zu ändern.
