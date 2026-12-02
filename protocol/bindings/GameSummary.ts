@@ -35,6 +35,14 @@ slots: Array<LobbySlot>,
  */
 last_played: number, 
 /**
+ * Gestartet (Unix-Sekunden; 0: wartet noch oder unbekannt).
+ */
+started_at: number, 
+/**
+ * Zuletzt gespeichert (Unix-Sekunden; 0: noch nie).
+ */
+saved_at: number, 
+/**
  * Entschieden (ein König oder Bündnis ist übrig): kann aufgeräumt werden.
  */
 finished: boolean, };

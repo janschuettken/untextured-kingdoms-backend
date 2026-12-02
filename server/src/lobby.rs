@@ -133,6 +133,8 @@ pub struct Meta {
     pub preview: Arc<protocol::GamePreview>,
     /// Zuletzt gespielt (Unix-Sekunden): solange ein Mensch im Spiel ist, laufend neu.
     pub last_played: u64,
+    /// Gestartet (Unix-Sekunden; 0: wartet noch oder alter Spielstand ohne Angabe).
+    pub started_at: u64,
 }
 
 impl Meta {
@@ -195,6 +197,9 @@ struct GameFile {
     /// Zuletzt gespielt (Unix-Sekunden).
     #[serde(default)]
     last_played: u64,
+    /// Gestartet (Unix-Sekunden; 0: unbekannt, Spielstand von vor dieser Angabe).
+    #[serde(default)]
+    started_at: u64,
     map: String,
     /// Die Karte, wie sie beim Start war (die Datei im Kartenordner kann sich ändern).
     map_text: String,
@@ -227,6 +232,7 @@ impl PendingSave {
             .and_then(|_| std::fs::rename(&tmp, &self.path))
             .map_err(|e| format!("{}: {e}", self.path.display()))?;
         *written = self.seq;
+        self.state.saved_at.store(now_secs(), Ordering::Relaxed);
         Ok(())
     }
 }
@@ -371,12 +377,12 @@ impl Hub {
     /// Umwandeln in JSON und Schreiben macht `PendingSave::write`, gern in einem anderen Thread.
     pub fn prepare_save(&self, game: &Game) -> Option<PendingSave> {
         let m = game.running.get()?;
-        let (host, slots, title, last_played) = {
+        let (host, slots, title, last_played, started_at) = {
             let mut meta = game.meta.lock().unwrap();
             if !m.online_players().is_empty() {
                 meta.last_played = now_secs();
             }
-            (meta.host.clone(), meta.slots.clone(), meta.title.clone(), meta.last_played)
+            (meta.host.clone(), meta.slots.clone(), meta.title.clone(), meta.last_played, meta.started_at)
         };
         let save = m.world.lock().unwrap().to_save(&m.map_name);
         let seq = m.save_seq.fetch_add(1, Ordering::Relaxed) + 1;
@@ -384,6 +390,7 @@ impl Hub {
             id: game.id,
             title,
             last_played,
+            started_at,
             map: m.map_name.clone(),
             map_text: m.map_text.clone(),
             host,
@@ -447,8 +454,19 @@ impl Hub {
             match loaded {
                 Ok((file, world, map)) => {
                     let id = file.id;
+                    // Zuletzt gespeichert: wann die Datei zuletzt geschrieben wurde.
+                    let saved_at = std::fs::metadata(&path)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map_or(0, |d| d.as_secs());
                     match self.launch(file, world, map) {
-                        Ok(_) => info!("Spiel {id} aus {} fortgesetzt", path.display()),
+                        Ok(game) => {
+                            if let Some(m) = game.running.get() {
+                                m.saved_at.store(saved_at, Ordering::Relaxed);
+                            }
+                            info!("Spiel {id} aus {} fortgesetzt", path.display());
+                        }
                         Err(e) => warn!("{}: {e}, übersprungen", path.display()),
                     }
                 }
@@ -477,6 +495,7 @@ impl Hub {
             rules: world.rules(),
             preview: Arc::new(preview::of_map(&map)),
             last_played: file.last_played,
+            started_at: file.started_at,
         };
         let computers = meta.computers();
         let game = Arc::new(Game {
@@ -667,6 +686,8 @@ impl Hub {
                 paused,
                 slots: slots.clone(),
                 last_played: meta.last_played,
+                started_at: meta.started_at,
+                saved_at: g.running.get().map_or(0, |m| m.saved_at.load(Ordering::Relaxed)),
                 finished,
             });
             let detail = LobbyGame {
@@ -751,6 +772,7 @@ impl Hub {
             rules: protocol::GameRules::default(),
             preview: Arc::new(preview::of_map(&map)),
             last_played: now_secs(),
+            started_at: 0,
         };
         let game = Arc::new(Game {
             id,
@@ -1131,6 +1153,7 @@ impl Hub {
             world.set_shot_mode(meta.shot_mode);
             world.set_rules(meta.rules);
             meta.phase = GamePhase::Running;
+            meta.started_at = now_secs();
             let mut m = Match::new(world, meta.map_name.clone(), meta.map_text.clone(), 100);
             m.set_computers(&meta.computers(), &self.personalities.lock().unwrap());
             Arc::new(m)
