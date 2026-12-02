@@ -31,4 +31,8 @@ replan_delay_seconds: number,
  * Größter Höhenunterschied (Stufen) zwischen zwei benachbarten Wehrgangfeldern, über den
  * Einheiten oben weiterlaufen (Mauern am Hang). Größer = getrennte Wehrgänge.
  */
-walkway_step_levels: number, };
+walkway_step_levels: number, 
+/**
+ * Abstand (Felder) der Plätze auf Turmplattformen: kleiner = enger, mehr passen hinauf.
+ */
+platform_gap: number, };

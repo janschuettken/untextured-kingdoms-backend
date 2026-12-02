@@ -712,7 +712,7 @@ mod tests {
         let top = ht.levels.len() as u8;
         let l = ht.levels.last_mut().unwrap();
         (l.stairs, l.walkway) = (true, true);
-        w.place_building_rotated(1, BuildingKind::HighTower, 20, 10, 0, top).unwrap();
+        let tower = w.place_building_rotated(1, BuildingKind::HighTower, 20, 10, 0, top).unwrap().id;
         let ids: Vec<u32> = (0..6).map(|i| {
             let id = 900 + i;
             w.units.push(Unit::new(id, 1, UnitKind::King, (14.5 + i as f32, 16.5)));
@@ -725,14 +725,40 @@ mod tests {
         assert_eq!(up, max, "nur {max} passen hinauf");
         // Oben stehen alle auf der runden Plattform um die Turmmitte, nicht ineinander.
         let top: Vec<(f32, f32)> = w.units.iter().filter(|u| ids.contains(&u.id) && u.on_wall).map(|u| u.pos).collect();
+        let (_, r) = w.platform(tower).unwrap();
+        let gap = w.platform_gap();
         for (i, p) in top.iter().enumerate() {
-            assert!((p.0 - 21.0).hypot(p.1 - 11.0) <= 0.61, "neben der Plattform: {p:?}");
-            assert!(top[i + 1..].iter().all(|q| (p.0 - q.0).hypot(p.1 - q.1) >= 0.5), "ineinander: {top:?}");
+            assert!((p.0 - 21.0).hypot(p.1 - 11.0) <= r + 0.01, "neben der Plattform: {p:?}");
+            assert!(top[i + 1..].iter().all(|q| (p.0 - q.0).hypot(p.1 - q.1) >= gap * 0.8 - 0.01), "ineinander: {top:?}");
         }
         // Wer nicht hinaufpasst, steht unten am Turm.
         for u in w.units.iter().filter(|u| ids.contains(&u.id) && !u.on_wall) {
             assert!(w.map.nav.is_open(u.pos.0.floor() as i32, u.pos.1.floor() as i32), "{:?}", u.pos);
             assert!((u.pos.0 - 20.5).abs() < 4.0 && (u.pos.1 - 10.5).abs() < 4.0, "{:?}", u.pos);
+        }
+    }
+
+    #[test]
+    fn eckiger_turm_hat_viel_platz() {
+        let mut w = walled(2, 1);
+        let st = w.economy.def.buildings.iter_mut().find(|b| b.kind == BuildingKind::SquareTower).unwrap();
+        let l = st.levels.last_mut().unwrap();
+        (l.stairs, l.walkway, l.garrison) = (true, true, 24);
+        w.economy.def.movement.platform_gap = 0.45;
+        let tower = w.place_building_rotated(1, BuildingKind::SquareTower, 20, 9, 0, 1).unwrap().id;
+        let ids: Vec<u32> = (0..24).map(|i| {
+            let id = 900 + i;
+            w.units.push(Unit::new(id, 1, UnitKind::Spearman, (12.5 + (i % 12) as f32, 15.5 + (i / 12) as f32)));
+            id
+        }).collect();
+        w.order_move(1, &ids, (22.0, 11.0));
+        run(&mut w, 90.0);
+        let top: Vec<(f32, f32)> = w.units.iter().filter(|u| ids.contains(&u.id) && u.on_wall).map(|u| u.pos).collect();
+        assert_eq!(top.len(), 24, "alle 24 passen hinauf");
+        let ((cx, cy), half) = w.platform(tower).unwrap();
+        for (i, p) in top.iter().enumerate() {
+            assert!((p.0 - cx).abs() <= half + 0.01 && (p.1 - cy).abs() <= half + 0.01, "neben der Plattform: {p:?}");
+            assert!(top[i + 1..].iter().all(|q| (p.0 - q.0).hypot(p.1 - q.1) >= 0.35), "ineinander: {top:?}");
         }
     }
 

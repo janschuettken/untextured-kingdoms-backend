@@ -815,7 +815,7 @@ impl Computer {
         }
         let rank = |k: BuildingKind| match k {
             BuildingKind::Gate => Some(0),
-            BuildingKind::Tower | BuildingKind::HighTower => Some(1),
+            BuildingKind::Tower | BuildingKind::HighTower | BuildingKind::SquareTower => Some(1),
             BuildingKind::Palisade | BuildingKind::Wall | BuildingKind::HighWall => Some(2),
             _ => None,
         };
@@ -849,7 +849,7 @@ impl Computer {
         let mut centers: Vec<(i64, i64)> = world
             .buildings
             .iter()
-            .filter(|b| b.owner == p && matches!(b.kind, BuildingKind::Tower | BuildingKind::HighTower))
+            .filter(|b| b.owner == p && matches!(b.kind, BuildingKind::Tower | BuildingKind::HighTower | BuildingKind::SquareTower))
             .map(|b| (b.x as i64 + b.w as i64 / 2, b.y as i64 + b.h as i64 / 2))
             .collect();
         // Ecktürme, die noch gehen (nicht am Hang), zählen, als stünden sie schon.

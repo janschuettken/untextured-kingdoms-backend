@@ -43,7 +43,7 @@ pub fn defense_factor(world: &World, player: u32) -> f32 {
     let towers = world
         .buildings
         .iter()
-        .filter(|b| b.owner == player && matches!(b.kind, BuildingKind::Tower | BuildingKind::HighTower))
+        .filter(|b| b.owner == player && matches!(b.kind, BuildingKind::Tower | BuildingKind::HighTower | BuildingKind::SquareTower))
         .count() as f32;
     let closed = if crate::world::castle_closed(world, player) { 0.5 } else { 0.0 };
     1.0 + closed + (towers * 0.1).min(0.6)

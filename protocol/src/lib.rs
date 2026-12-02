@@ -1354,6 +1354,8 @@ pub enum BuildingKind {
     Tower,
     /// Hoher Turm: schmal und hoch, nur wenige Einheiten passen hinauf.
     HighTower,
+    /// Eckiger Turm: breit, viereckige Plattform, viel Platz für Einheiten.
+    SquareTower,
     /// Bergfried: Hauptturm der Burg.
     Keep,
     /// Vorratslager: mehr Platz für Waren.
@@ -2079,6 +2081,13 @@ pub struct MovementDef {
     /// Einheiten oben weiterlaufen (Mauern am Hang). Größer = getrennte Wehrgänge.
     #[serde(default = "default_walkway_step")]
     pub walkway_step_levels: u8,
+    /// Abstand (Felder) der Plätze auf Turmplattformen: kleiner = enger, mehr passen hinauf.
+    #[serde(default = "default_platform_gap")]
+    pub platform_gap: f32,
+}
+
+fn default_platform_gap() -> f32 {
+    0.45
 }
 
 fn default_walkway_step() -> u8 {
@@ -2278,6 +2287,7 @@ impl Default for MovementDef {
             spread_speed: default_spread_speed(),
             replan_delay_seconds: default_replan_delay(),
             walkway_step_levels: default_walkway_step(),
+            platform_gap: default_platform_gap(),
         }
     }
 }
