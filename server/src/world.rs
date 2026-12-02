@@ -392,6 +392,8 @@ pub struct World {
     replan_queue: HashSet<u32>,
     /// Sekunden seit dem letzten Feuer-Takt (Schaden, Überspringen), siehe `fire.rs`.
     fire_clock: f32,
+    /// Neue Brände: Sekunden seit dem Ausbruch, bis entschieden ist, ob gewarnt wird (`fire.rs`).
+    fire_alerts: HashMap<u32, f32>,
 }
 
 /// Was es kostet, gleich auf `level` zu bauen: alle Stufen bis dahin zusammen.
@@ -493,6 +495,7 @@ impl World {
             replan_clock: 0.0,
             replan_queue: HashSet::new(),
             fire_clock: 0.0,
+            fire_alerts: HashMap::new(),
             respawn_clock: HashMap::new(),
             alerts: alerts::Alerts::default(),
             timeline: Vec::new(),

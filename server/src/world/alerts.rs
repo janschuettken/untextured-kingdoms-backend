@@ -19,7 +19,7 @@ pub(crate) struct Alerts {
     /// Sekunden bis zum nächsten Blick auf Feinde nahe der Burg.
     clock: f32,
     /// Sperre je Spieler und Art: so viele Sekunden noch keine neue Warnung.
-    cooldown: HashMap<(u32, AlertKind), f32>,
+    pub(super) cooldown: HashMap<(u32, AlertKind), f32>,
     /// Spieler, bei denen beim letzten Blick Feinde nahe der Burg waren.
     enemies_near: HashSet<u32>,
 }

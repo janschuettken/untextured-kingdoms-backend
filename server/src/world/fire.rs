@@ -18,6 +18,8 @@ const TICK: f32 = 1.0;
 const SPRAY_REACH: f32 = 1.6;
 /// Kein Weg zum Brand: so lange wartet ein Feuerwehrmann, bevor er es nochmal versucht.
 const RETRY: f32 = 3.0;
+/// Erst nach so vielen Sekunden ohne Feuerwehr auf dem Weg kommt die Warnung „Feuer“.
+const ALERT_DELAY: f32 = 1.0;
 
 /// Was ein Feuerwehrmann gerade tut (siehe `Unit::fire_job`).
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -69,12 +71,34 @@ impl World {
         if self.buildings[i].fire > 0.0 || !self.burnable(&self.buildings[i]) {
             return false;
         }
-        let b = &mut self.buildings[i];
-        b.fire = start;
-        let (owner, kind, at) = (b.owner, b.kind, center(b));
+        self.buildings[i].fire = start;
         self.dirty_buildings.insert(id);
-        self.raise_alert(owner, AlertKind::Fire, at, Some(kind));
+        // Gewarnt wird erst, wenn nach `ALERT_DELAY` noch keine Feuerwehr unterwegs ist.
+        self.fire_alerts.insert(id, 0.0);
         true
+    }
+
+    /// Warnung „Feuer“ für Brände, zu denen nach `ALERT_DELAY` keine Feuerwehr unterwegs ist.
+    fn step_fire_alerts(&mut self, dt: f32) {
+        if self.fire_alerts.is_empty() {
+            return;
+        }
+        let mut due = Vec::new();
+        for (&id, age) in self.fire_alerts.iter_mut() {
+            *age += dt;
+            if *age >= ALERT_DELAY {
+                due.push(id);
+            }
+        }
+        for id in due {
+            self.fire_alerts.remove(&id);
+            let coming = self.units.iter().any(|u| u.fire_job.as_ref().is_some_and(|j| j.target == Some(id)));
+            let Some(b) = self.buildings.iter().find(|b| b.id == id && b.fire > 0.0) else { continue };
+            if !coming {
+                let (owner, kind, at) = (b.owner, b.kind, center(b));
+                self.raise_alert(owner, AlertKind::Fire, at, Some(kind));
+            }
+        }
     }
 
     /// Admin: Gebäude sofort anzünden (auch eigene oder verbündete).
@@ -201,6 +225,7 @@ impl World {
             }
         }
         self.step_firefighters(dt, &fire);
+        self.step_fire_alerts(dt);
         if !self.buildings.iter().any(|b| b.fire > 0.0) {
             self.fire_clock = 0.0;
             return;
@@ -490,12 +515,15 @@ mod tests {
     #[test]
     fn feuerwehr_loescht_im_umkreis() {
         let mut w = world();
+        w.economy.def.army.alert_seconds = 30.0;
         let station = w.place_building(1, BuildingKind::FireStation, 30, 40).unwrap().id;
         let house = w.place_building(1, BuildingKind::House, 30, 30).unwrap().id;
         steps(&mut w, 3.0);
         assert!(w.units.iter().any(|u| u.home == Some(station) && u.fire_job.is_some()), "Feuerwehrleute da");
         assert!(w.set_on_fire(house));
-        steps(&mut w, 40.0);
+        steps(&mut w, 2.0);
+        assert_eq!(fire_alerts(&w), 0, "Feuerwehr unterwegs: keine Warnung");
+        steps(&mut w, 38.0);
         let h = building(&w, house).expect("steht noch");
         assert_eq!(h.fire, 0.0, "gelöscht");
         assert!(h.hp > 0);
@@ -576,6 +604,22 @@ mod tests {
         if let Some(road) = road {
             assert!(w.admin_ignite(road).is_err());
         }
+    }
+
+    fn fire_alerts(w: &World) -> usize {
+        w.alerts.cooldown.keys().filter(|k| k.1 == protocol::AlertKind::Fire).count()
+    }
+
+    #[test]
+    fn warnung_erst_wenn_keine_feuerwehr_kommt() {
+        let mut w = world();
+        w.economy.def.army.alert_seconds = 30.0;
+        let house = w.place_building(1, BuildingKind::House, 30, 30).unwrap().id;
+        w.set_on_fire(house);
+        steps(&mut w, 0.5);
+        assert_eq!(fire_alerts(&w), 0, "noch nicht gewarnt");
+        steps(&mut w, 1.0);
+        assert_eq!(fire_alerts(&w), 1, "keine Feuerwehr: Warnung");
     }
 
     #[test]
