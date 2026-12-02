@@ -950,6 +950,7 @@ async fn handle_msg(
         | ClientMsg::Mount { .. }
         | ClientMsg::Dismount { .. }
         | ClientMsg::Stop { .. }
+        | ClientMsg::SetStance { .. }
         | ClientMsg::ReleaseCrew { .. }
         | ClientMsg::Dock { .. }
         | ClientMsg::BuildSite { .. }
@@ -1047,6 +1048,7 @@ pub fn apply_command(
             world.order_dismount(player_id, &unit_ids)?;
         }
         ClientMsg::Stop { unit_ids } => world.order_stop(player_id, &unit_ids),
+        ClientMsg::SetStance { unit_ids, stance } => world.set_stance(player_id, &unit_ids, stance),
         ClientMsg::Dock { unit_ids, building_id } => {
             world.order_dock(player_id, &unit_ids, building_id);
         }

@@ -519,6 +519,9 @@ impl Economy {
         if !(army.alert_radius >= 0.0 && army.alert_radius.is_finite()) {
             return Err("Heer: alert_radius darf nicht negativ sein (0 = aus)".into());
         }
+        if !(army.aggro_radius >= 0.0 && army.aggro_radius.is_finite()) {
+            return Err("Heer: aggro_radius darf nicht negativ sein (0 = nie selbst hinlaufen)".into());
+        }
         if !(army.alert_seconds >= 0.0 && army.alert_seconds.is_finite()) {
             return Err("Heer: alert_seconds darf nicht negativ sein".into());
         }

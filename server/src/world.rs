@@ -172,6 +172,12 @@ pub struct Unit {
     /// Feuerwehrmann (Arbeiter einer Feuerwache): was er gerade löscht, wie viel Wasser er hat.
     #[serde(default)]
     fire_job: Option<fire::FireJob>,
+    /// Haltung: greift sie von selbst an, und läuft sie dafür auch hin?
+    #[serde(default)]
+    stance: protocol::UnitStance,
+    /// Haltung „Angreifen“: diesen Feind (Id) verfolgt sie von selbst (nicht auf Befehl).
+    #[serde(default)]
+    hunt: Option<u32>,
 }
 
 /// Ein späteres Ziel eines Laufbefehls (siehe `Unit::waypoints`).
@@ -238,6 +244,8 @@ impl Unit {
             ignite_left: 0.0,
             torch: false,
             fire_job: None,
+            stance: protocol::UnitStance::default(),
+            hunt: None,
         }
     }
 
@@ -1560,6 +1568,25 @@ impl World {
         }
     }
 
+    /// Haltung eigener Kampfeinheiten setzen (Autoangriff an/aus bzw. selbst angreifen).
+    pub fn set_stance(&mut self, player: u32, unit_ids: &[u32], stance: protocol::UnitStance) {
+        for u in self.units.iter_mut().filter(|u| u.owner == player && !u.is_civilian() && unit_ids.contains(&u.id)) {
+            u.stance = stance;
+            // Wer nicht mehr selbst jagen soll, lässt die laufende Jagd fallen.
+            if stance != protocol::UnitStance::Aggressive {
+                if let (Some(id), Some(protocol::AttackTarget::Unit { id: t })) = (u.hunt, u.attack_order) {
+                    if id == t {
+                        u.attack_order = None;
+                        u.path.clear();
+                        u.layers.clear();
+                        u.target = Some(u.pos);
+                    }
+                }
+                u.hunt = None;
+            }
+        }
+    }
+
     /// Bewegungsbefehl eines Spielers. Fremde Einheiten werden ignoriert.
     /// Liefert false, wenn keine der Einheiten das Ziel erreichen kann; dann
     /// läuft auch keine los. Wer nicht hinkommt, bleibt stehen.
@@ -2070,6 +2097,7 @@ impl World {
                 firefighter: u.fire_job.is_some(),
                 spraying: u.fire_job.as_ref().is_some_and(|j| j.spraying),
                 igniting: u.torch,
+                stance: u.stance,
                 shots_left: self.magazine(u.kind).map(|(s, _)| s.saturating_sub(u.shots_fired)),
                 fire_shots: self.economy.unit(u.kind).filter(|d| d.fire_shots > 0 && d.fire_arrow_percent > 0.0).map(|_| u.fire_shots),
             })
