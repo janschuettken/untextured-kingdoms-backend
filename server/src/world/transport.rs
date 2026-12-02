@@ -181,6 +181,11 @@ fn within(area: Option<((f32, f32), f32)>, b: &BuildingState) -> bool {
     })
 }
 
+/// Liegt der Punkt im Umkreis (ohne Umkreis: überall)?
+fn within_point(area: Option<((f32, f32), f32)>, p: (f32, f32)) -> bool {
+    area.is_none_or(|(c, r)| r <= 0.0 || (p.0 - c.0).hypot(p.1 - c.1) <= r)
+}
+
 /// Abstand eines Punktes zum Rechteck des Gebäudes (0 = darin).
 fn dist_to(b: &BuildingState, p: (f32, f32)) -> f32 {
     let dx = (b.x as f32 - p.0).max(p.0 - (b.x + b.w) as f32).max(0.0);
@@ -620,10 +625,15 @@ impl World {
             }
         }
         // Nachschub für Belagerungsgeräte und Schützen: sobald ein Drittel des Vorrats
-        // verschossen ist (oder alles), mit Vorrang wie die Baustellen.
-        if cart {
-            for dev in self.units.iter().filter(|d| d.owner == owner && d.crew_of.is_none()) {
+        // verschossen ist (oder alles), mit Vorrang wie die Baustellen. Karren fahren überall
+        // hin; Träger bringen ihn nur zu Schützen auf Mauern und Türmen in ihrem Umkreis.
+        {
+            let reaches = |d: &super::Unit| cart || ((d.on_wall || d.perch.is_some()) && within_point(area, d.pos));
+            for dev in self.units.iter().filter(|d| d.owner == owner && d.crew_of.is_none() && reaches(d)) {
                 let Some((good, need)) = self.ammo_need(dev) else { continue };
+                if !cart && !moves(good) {
+                    continue;
+                }
                 let need = need.saturating_sub(Reserved::get(&reserved.incoming, (dev.id | AMMO_KEY, good))).min(per_slot(good));
                 let full = self.magazine(dev.kind).map_or(0, |(s, a)| s * a.amount);
                 let empty = self.out_of_ammo(dev);
