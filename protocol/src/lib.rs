@@ -61,6 +61,8 @@ pub enum ClientMsg {
     Dismount { unit_ids: Vec<u32> },
     /// Sofort anhalten: Laufbefehl, weitere Wegpunkte und Angriffsbefehl verfallen.
     Stop { unit_ids: Vec<u32> },
+    /// Haltung eigener Einheiten: greifen sie von selbst an (Autoangriff)?
+    SetStance { unit_ids: Vec<u32>, stance: UnitStance },
     /// Gebäude bauen. (x, y) ist das Feld oben links der Grundfläche.
     /// Der Server prüft Untergrund, Platz und Besitz.
     /// `x`, `y` ist die linke obere Ecke der (gedrehten) Grundfläche.
@@ -1163,6 +1165,9 @@ pub struct UnitState {
     /// Legt gerade Feuer an ein Gebäude (Fackel).
     #[serde(default)]
     pub igniting: bool,
+    /// Haltung: greift die Einheit von selbst an (Autoangriff)?
+    #[serde(default)]
+    pub stance: UnitStance,
 }
 
 /// Ein Text, den der Client übersetzt: Schlüssel plus Platzhalter.
@@ -2017,6 +2022,9 @@ pub struct ArmyDef {
     /// Munition: Schützen und Geräte so nah (Felder) an einem eigenen Lager füllen ihren
     /// Vorrat dort selbst auf (sonst bringen Karren Nachschub). 0 = nie.
     pub refill_radius: f32,
+    /// Haltung „Angreifen“: so nah (Felder) muss ein Feind sein, damit die Einheit von selbst
+    /// hinläuft. Wer ihn bis über das Anderthalbfache davon verfolgt, gibt auf.
+    pub aggro_radius: f32,
 }
 
 impl Default for ArmyDef {
@@ -2044,6 +2052,7 @@ impl Default for ArmyDef {
             loot_percent: 50,
             builder_backpack: 5,
             refill_radius: 10.0,
+            aggro_radius: 15.0,
         }
     }
 }
@@ -2366,6 +2375,20 @@ pub struct BuildingSettings {
     /// eigene Lager, und hier wird von ihnen nichts mehr abgelegt.
     #[serde(default)]
     pub evict: Vec<Good>,
+}
+
+/// Haltung einer Einheit: was sie ohne Befehl gegen Feinde tut (Autoangriff).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum UnitStance {
+    /// Greift nie von selbst an, nur auf Befehl („Feuer halten“).
+    Hold,
+    /// Greift Feinde in Reichweite an, läuft aber nicht hin.
+    #[default]
+    Defend,
+    /// Läuft selbst zu Feinden in Sichtweite (`army.aggro_radius`) und greift sie an.
+    Aggressive,
 }
 
 /// Wie sich ein Tor verhält.

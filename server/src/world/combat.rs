@@ -48,6 +48,8 @@ const CHASE_SECONDS: f32 = 1.0;
 const STRUCK_SECONDS: f32 = 3.0;
 /// … und gibt nach so vielen Sekunden auf, wenn er ihn nicht erwischt (dann weiter am Gebäude).
 const RETALIATE_SECONDS: f32 = 12.0;
+/// Haltung „Angreifen“: so oft (Sekunden) schaut eine Einheit ohne Ziel nach Feinden in Sichtweite.
+const SEEK_SECONDS: f32 = 0.5;
 
 /// Darf eine Einheit dieser Art jetzt angreifen? Zu Pferd zählt `attack_mounted`
 /// (im Stehen und im Reiten), zu Fuß `attack_standing` bzw. im Laufen `attack_moving`.
@@ -352,6 +354,8 @@ impl World {
         // Wer kämpfen kann (hat Werte) und wer von selbst angreift (hat Schaden und Reichweite).
         let mut fighters = Vec::new();
         let mut ordered = Vec::new();
+        // Haltung „Angreifen“ ohne Befehl und ohne Weg: suchen sich selbst einen Feind in Sichtweite.
+        let mut seekers = Vec::new();
         let mut grid = UnitGrid::new(self.map.width, self.map.height, CELL, self.units.len());
         let mut teams: Vec<TeamKey> = Vec::new();
         let mut index: HashMap<u32, usize> = HashMap::with_capacity_and_hasher(self.units.len(), Default::default());
@@ -392,8 +396,21 @@ impl World {
             }
             if u.attack_order.is_some() {
                 ordered.push(k);
-            } else if def.attack > 0 && def.range > 0.0 && u.attack_cooldown <= 0.0 && may_attack(def, u.mounted, !u.path.is_empty()) {
+                continue;
+            }
+            u.hunt = None;
+            if u.stance == protocol::UnitStance::Hold || def.attack == 0 || def.range <= 0.0 {
+                continue;
+            }
+            if u.attack_cooldown <= 0.0 && may_attack(def, u.mounted, !u.path.is_empty()) {
                 fighters.push(k);
+            }
+            if u.stance == protocol::UnitStance::Aggressive && u.path.is_empty() && u.waypoints.is_empty() && u.crew_of.is_none() && u.mount_at.is_none() && u.fire_job.is_none() && !u.is_civilian() {
+                u.chase_timer -= dt;
+                if u.chase_timer <= 0.0 {
+                    u.chase_timer = SEEK_SECONDS;
+                    seekers.push(k);
+                }
             }
         }
         grid.feet = self.units.iter().map(|u| self.feet_h(u)).collect();
@@ -407,6 +424,17 @@ impl World {
         if teams.len() < 2 && ordered.is_empty() && hits.is_empty() && siege_building_hits.is_empty() {
             return;
         }
+        // Haltung „Angreifen“: den nächsten Feind in Sichtweite selbst verfolgen (wie ein Angriffsbefehl).
+        for k in seekers {
+            if let Some(id) = self.nearest_in_sight(k, &grid) {
+                let u = &mut self.units[k];
+                u.attack_order = Some(AttackTarget::Unit { id });
+                u.attack_force = false;
+                u.hunt = Some(id);
+                u.chase_timer = 0.0;
+                ordered.push(k);
+            }
+        }
         // (Gebäude, Art des Angreifers)
         let mut building_hits: Vec<(u32, UnitKind, u32)> = siege_building_hits;
         let mut shots: Vec<Shot> = self.siege_fire(dt, &grid, CELL);
@@ -418,6 +446,32 @@ impl World {
         for k in ordered {
             let u = &self.units[k];
             let Some(order) = u.attack_order else { continue };
+            // Selbst gewählte Jagd (Haltung „Angreifen“): zu weit weggelaufen = aufgeben.
+            if let Some(h) = u.hunt {
+                let leash = self.economy.def.army.aggro_radius * 1.5;
+                let gone = match (order, index.get(&h)) {
+                    (AttackTarget::Unit { id }, Some(&j)) if id == h => {
+                        let t = &self.units[j];
+                        (t.pos.0 - u.pos.0).hypot(t.pos.1 - u.pos.1) > leash
+                    }
+                    (AttackTarget::Unit { id }, None) if id == h => false,
+                    // Inzwischen ein Befehl des Spielers: der gilt.
+                    _ => {
+                        self.units[k].hunt = None;
+                        false
+                    }
+                };
+                if gone {
+                    let u = &mut self.units[k];
+                    u.attack_order = None;
+                    u.hunt = None;
+                    u.path.clear();
+                    u.layers.clear();
+                    u.target = Some(u.pos);
+                    continue;
+                }
+            }
+            let u = &self.units[k];
             let Some(def) = self.economy.unit(u.kind) else { continue };
             let ranged = self.economy.is_ranged(def.range);
             let reach = def.range + REACH;
@@ -732,6 +786,47 @@ impl World {
     /// Nächste feindliche Einheit, die Einheit `k` von hier treffen kann. Kämpfer (Soldaten,
     /// König) gehen vor Zivilisten; `only_fighters`: nur Kämpfer.
     /// Fernkämpfer: nur wen Wurfbahn bzw. Sichtlinie erreicht (mit der Bahn dazu).
+    /// Haltung „Angreifen“: nächster Feind (Id) im Umkreis `army.aggro_radius`, den die Einheit
+    /// verletzen kann. Kämpfer vor Zivilisten, wer drinnen arbeitet, zählt nicht.
+    fn nearest_in_sight(&self, k: usize, grid: &UnitGrid) -> Option<u32> {
+        let u = &self.units[k];
+        let def = self.economy.unit(u.kind)?;
+        let radius = self.economy.def.army.aggro_radius;
+        if radius <= 0.0 {
+            return None;
+        }
+        let team = grid.team[k];
+        let (gx0, gx1) = (((u.pos.0 - radius) / CELL).floor() as i32, ((u.pos.0 + radius) / CELL).floor() as i32);
+        let (gy0, gy1) = (((u.pos.1 - radius) / CELL).floor() as i32, ((u.pos.1 + radius) / CELL).floor() as i32);
+        let mut best: Option<((bool, f32), usize)> = None;
+        for gy in gy0..=gy1 {
+            for gx in gx0..=gx1 {
+                for &j in grid.get(&(gx, gy)).map_or(&[][..], |v| v.as_slice()) {
+                    if grid.team[j] == team {
+                        continue;
+                    }
+                    let t = &self.units[j];
+                    let d = (t.pos.0 - u.pos.0).hypot(t.pos.1 - u.pos.1);
+                    if d > radius {
+                        continue;
+                    }
+                    let Some(tdef) = self.economy.unit(t.kind) else { continue };
+                    if !self.can_attack(u.owner, t.owner) || !self.can_damage(def, t) {
+                        continue;
+                    }
+                    if t.kind.is_civilian() && self.inside(t) {
+                        continue;
+                    }
+                    let key = (t.kind.is_civilian() || tdef.attack == 0, d);
+                    if best.is_none_or(|(b, _)| key.0 < b.0 || (key.0 == b.0 && key.1 < b.1)) {
+                        best = Some((key, j));
+                    }
+                }
+            }
+        }
+        best.map(|(_, j)| self.units[j].id)
+    }
+
     fn nearest_foe(&self, k: usize, grid: &UnitGrid, only_fighters: bool) -> Option<(usize, Option<super::ballistics::Flight>)> {
         let u = &self.units[k];
         let def = self.economy.unit(u.kind)?;
@@ -1334,6 +1429,41 @@ mod tests {
         for _ in 0..(seconds * 20.0) as u32 {
             w.step(0.05);
         }
+    }
+
+    #[test]
+    fn haltung_halten_greift_nicht_von_selbst_an() {
+        let mut w = world();
+        let pos = king(&w, 2).unwrap().pos;
+        w.units.push(Unit::new(20_001, 2, UnitKind::Carrier, (pos.0 + 4.0, pos.1)));
+        w.units.push(Unit::new(20_002, 1, UnitKind::Archer, (pos.0 + 8.0, pos.1)));
+        w.units.retain(|u| u.kind != UnitKind::King);
+        w.set_stance(1, &[20_002], protocol::UnitStance::Hold);
+        run(&mut w, 30.0);
+        assert!(w.units.iter().any(|u| u.id == 20_001 && u.damage == 0), "Feuer halten: Träger bleibt heil");
+        // Wieder auf Verteidigen: schießt in Reichweite.
+        w.set_stance(1, &[20_002], protocol::UnitStance::Defend);
+        run(&mut w, 30.0);
+        assert!(!w.units.iter().any(|u| u.id == 20_001), "Verteidigen: Träger ist gefallen");
+    }
+
+    /// Zwei Speerträger 8 Felder auseinander (außer Reichweite). Wird der von Spieler 2 verletzt?
+    fn hunt(stance: protocol::UnitStance) -> bool {
+        let mut w = world();
+        let pos = king(&w, 2).unwrap().pos;
+        w.units.retain(|u| u.kind != UnitKind::King);
+        w.units.push(Unit::new(20_001, 2, UnitKind::Spearman, (pos.0 - 4.0, pos.1 + 6.0)));
+        w.units.push(Unit::new(20_002, 1, UnitKind::Spearman, (pos.0 + 4.0, pos.1 + 6.0)));
+        w.set_stance(2, &[20_001], protocol::UnitStance::Hold);
+        w.set_stance(1, &[20_002], stance);
+        steps(&mut w, 20.0);
+        w.units.iter().find(|u| u.id == 20_001).is_none_or(|u| u.damage > 0)
+    }
+
+    #[test]
+    fn haltung_angreifen_laeuft_zu_feinden_in_sichtweite() {
+        assert!(!hunt(protocol::UnitStance::Defend), "Verteidigen: bleibt stehen");
+        assert!(hunt(protocol::UnitStance::Aggressive), "Angreifen: läuft hin und greift an");
     }
 
     #[test]

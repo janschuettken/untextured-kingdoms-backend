@@ -2,6 +2,7 @@
 import type { AttackTarget } from "./AttackTarget";
 import type { Good } from "./Good";
 import type { UnitKind } from "./UnitKind";
+import type { UnitStance } from "./UnitStance";
 
 /**
  * Zustand einer Einheit in einem Tick.
@@ -74,4 +75,8 @@ spraying: boolean,
 /**
  * Legt gerade Feuer an ein Gebäude (Fackel).
  */
-igniting: boolean, };
+igniting: boolean, 
+/**
+ * Haltung: greift die Einheit von selbst an (Autoangriff)?
+ */
+stance: UnitStance, };

@@ -900,7 +900,8 @@ impl World {
             if u.attack_order.is_none() && !u.path.is_empty() {
                 continue;
             }
-            if u.attack_order.is_none() {
+            // Haltung „Halten“: schießt nur auf Befehl.
+            if u.attack_order.is_none() && u.stance != protocol::UnitStance::Hold {
                 if sd.hits_units && sd.auto_units {
                     let reach = range * 2.0;
                     let (cx, cy) = ((u.pos.0 / cell) as i32, (u.pos.1 / cell) as i32);

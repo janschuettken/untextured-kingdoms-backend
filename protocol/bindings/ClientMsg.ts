@@ -5,6 +5,7 @@ import type { BuildingSettings } from "./BuildingSettings";
 import type { Good } from "./Good";
 import type { GoodAmount } from "./GoodAmount";
 import type { UnitKind } from "./UnitKind";
+import type { UnitStance } from "./UnitStance";
 
 /**
  * Nachrichten vom Client an den Server.
@@ -19,7 +20,7 @@ append?: boolean, } | { "type": "attack", unit_ids: Array<number>, target: Attac
  * Anzünden statt angreifen (nur Gebäude): hinlaufen, die Fackel anlegen
  * (`ignite_seconds` der Einheit), dann brennt es.
  */
-ignite?: boolean, } | { "type": "mount", unit_ids: Array<number>, } | { "type": "dismount", unit_ids: Array<number>, } | { "type": "stop", unit_ids: Array<number>, } | { "type": "place_building", kind: BuildingKind, x: number, y: number, rotation: number, 
+ignite?: boolean, } | { "type": "mount", unit_ids: Array<number>, } | { "type": "dismount", unit_ids: Array<number>, } | { "type": "stop", unit_ids: Array<number>, } | { "type": "set_stance", unit_ids: Array<number>, stance: UnitStance, } | { "type": "place_building", kind: BuildingKind, x: number, y: number, rotation: number, 
 /**
  * Gleich auf dieser Stufe bauen (0 oder 1 = erste Stufe). Kostet alle Stufen bis dahin.
  */

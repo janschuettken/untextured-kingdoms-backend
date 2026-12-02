@@ -97,4 +97,9 @@ builder_backpack: number,
  * Munition: Schützen und Geräte so nah (Felder) an einem eigenen Lager füllen ihren
  * Vorrat dort selbst auf (sonst bringen Karren Nachschub). 0 = nie.
  */
-refill_radius: number, };
+refill_radius: number, 
+/**
+ * Haltung „Angreifen“: so nah (Felder) muss ein Feind sein, damit die Einheit von selbst
+ * hinläuft. Wer ihn bis über das Anderthalbfache davon verfolgt, gibt auf.
+ */
+aggro_radius: number, };
