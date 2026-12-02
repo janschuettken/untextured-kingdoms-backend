@@ -934,9 +934,10 @@ impl World {
                     aim = self
                         .buildings
                         .iter()
-                        .filter(|b| b.owner != u.owner && self.siege_target(b) && self.can_attack(u.owner, b.owner))
-                        .map(|b| (dist_to(b, u.pos), b.id))
-                        .filter(|&(d, _)| d <= range && d >= sd.min_range)
+                        // Abstand zuerst: billig, und fast alle Gebäude der Karte fallen da schon raus.
+                        .map(|b| (dist_to(b, u.pos), b))
+                        .filter(|&(d, b)| d <= range && d >= sd.min_range && b.owner != u.owner && self.siege_target(b) && self.can_attack(u.owner, b.owner))
+                        .map(|(d, b)| (d, b.id))
                         .min_by(|a, b| a.0.total_cmp(&b.0))
                         .map(|(_, id)| Aim::Building(id));
                 }

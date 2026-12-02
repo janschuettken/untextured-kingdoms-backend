@@ -172,13 +172,17 @@ impl Stock {
         }
     }
 
-    pub fn state(&self) -> StockState {
-        let goods = self
-            .goods
+    /// Was da ist (Ware, Menge > 0), wie `state().goods`, ohne die Lagerplätze auszurechnen.
+    pub fn present(&self) -> Vec<GoodAmount> {
+        self.goods
             .keys()
             .map(|&good| GoodAmount { good, amount: self.amount(good) })
             .filter(|g| g.amount > 0)
-            .collect();
+            .collect()
+    }
+
+    pub fn state(&self) -> StockState {
+        let goods = self.present();
         // Je Lagerart zusammengefasst (gleiche Art mit unterschiedlicher Auswahl zählt zusammen).
         let mut pools: Vec<StoragePool> = Vec::new();
         for (p, used) in self.pools.iter().zip(self.allocation()) {

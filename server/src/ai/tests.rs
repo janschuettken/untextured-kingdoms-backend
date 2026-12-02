@@ -527,6 +527,86 @@ fn lastprofil_schlacht() {
     report(rows);
 }
 
+/// Echter Spielstand (Spieldatei aus Admin „Exportieren“) im echten Takt, mit Computergegnern
+/// wie im Spiel (nicht im normalen Testlauf):
+/// `SAVE_FILE=/pfad/spiel.json cargo test --release -p server lastprofil_spielstand -- --ignored --nocapture`.
+/// SAVE_SECONDS (Standard 120): so lange laufen lassen.
+#[test]
+#[ignore]
+fn lastprofil_spielstand() {
+    use crate::profile::{Phase, PhaseTimes};
+    use std::time::{Duration, Instant};
+    let path = std::env::var("SAVE_FILE").expect("SAVE_FILE fehlt");
+    let seconds: u32 = std::env::var("SAVE_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
+    let mut file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let map_text = file["map_text"].as_str().unwrap().to_string();
+    let seats: Vec<super::Seat> = file["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            let level: AiLevel = serde_json::from_value(s.get("computer")?.clone()).ok()?;
+            Some(super::Seat {
+                player: i as u32 + 1,
+                level,
+                personality: s["personality"].as_str().unwrap_or("").to_string(),
+                daring: serde_json::from_value(s["daring"].clone()).ok().flatten(),
+                helpfulness: serde_json::from_value(s["helpfulness"].clone()).ok().flatten(),
+                growth: serde_json::from_value(s["growth"].clone()).ok().flatten(),
+            })
+        })
+        .collect();
+    let save: crate::world::SaveGame = serde_json::from_value(file["save"].take()).unwrap();
+    let economy = Economy::parse(crate::economy::ECONOMY_JSON).unwrap();
+    let mut world = World::from_save(GameMap::parse(&map_text).unwrap(), economy, save).unwrap();
+    let all = super::personality::parse(super::personality::PERSONALITIES_JSON).unwrap();
+    let mut ais = super::computers(&seats, &all, &world.economy);
+    println!("{} Einheiten, {} Gebäude, {} Computer", world.units.len(), world.buildings.len(), ais.len());
+    let (ticks, _) = tokio::sync::broadcast::channel(64);
+    let dt = 0.05;
+    let mut rows: Vec<(u32, PhaseTimes)> = Vec::new();
+    for step in 0..(seconds as f32 / dt) as u32 {
+        let started = Instant::now();
+        let mut phases = PhaseTimes::default();
+        phases.time(Phase::Ai, || {
+            let thinking = Instant::now();
+            for ai in &mut ais {
+                if world.is_eliminated(ai.player) {
+                    continue;
+                }
+                if ai.due(dt) && thinking.elapsed() > Duration::from_millis(8) {
+                    ai.postpone(dt);
+                    continue;
+                }
+                world.self_carry.insert(ai.player);
+                for cmd in ai.think(&world, dt) {
+                    let _ = apply_command(&mut world, &ticks, ai.player, cmd);
+                }
+            }
+        });
+        world.phase_us = PhaseTimes::default();
+        world.step(dt);
+        phases.merge(&world.phase_us);
+        phases.time(Phase::Send, || {
+            let _ = world.take_events();
+            let _ = world.take_dirty_stocks();
+            let _ = world.snapshot();
+        });
+        if step % 40 == 0 {
+            phases.time(Phase::Castle, || world.castle_status(1));
+        }
+        rows.push((started.elapsed().as_micros() as u32, phases));
+        if step % (10 * 20) == 0 {
+            let last: Vec<u32> = rows.iter().rev().take(200).map(|r| r.0).collect();
+            let avg = last.iter().sum::<u32>() as f32 / last.len() as f32 / 1000.0;
+            let max = *last.iter().max().unwrap() as f32 / 1000.0;
+            println!("s {:>3}: {} Einheiten, Schnitt {avg:.2} ms, Spitze {max:.1} ms", step / 20, world.units.len());
+        }
+    }
+    report(rows);
+}
+
 /// Rechenzeit je Teilschritt zusammenfassen: Schnitt, Spitze, langsamste Ticks.
 fn report(mut rows: Vec<(u32, crate::profile::PhaseTimes)>) {
     use crate::profile::{PHASE_COUNT, PHASE_NAMES};

@@ -330,7 +330,7 @@ impl World {
         for b in &self.buildings {
             let Some(inv) = self.inventories.get(&b.id) else { continue };
             let inputs: &[GoodAmount] = b.settings.recipe.as_ref().and_then(|r| self.economy.recipe(r)).map_or(&[], |r| &r.inputs);
-            let pickup = inv.state().goods.iter().any(|g| !inputs.iter().any(|i| i.good == g.good));
+            let pickup = inv.present().iter().any(|g| !inputs.iter().any(|i| i.good == g.good));
             let needs = pickup || matches!(b.status, BuildingStatus::MissingInput | BuildingStatus::StorageFull);
             if needs {
                 waiting.insert(b.id, self.transport_wait.get(&b.id).copied().unwrap_or(0.0) + dt);
@@ -351,10 +351,11 @@ impl World {
     }
 
     /// Lager mit dieser Ware, über das der Weg Träger → Lager → Betrieb am kürzesten ist (mit Weglänge).
-    fn supply_hub(&self, owner: u32, from: (f32, f32), b: &BuildingState, good: Good) -> Option<(u32, f32)> {
-        self.buildings
-            .iter()
-            .filter(|h| h.owner == owner && self.is_hub(h) && self.hub_amount(h.id, good) > 0)
+    /// `hubs`: alle Lager von `owner` in der Reihenfolge von `buildings` (einmal vorab gesucht,
+    /// die Auftragssuche fragt das für jeden Betrieb).
+    fn supply_hub_in(&self, hubs: &[&BuildingState], owner: u32, from: (f32, f32), b: &BuildingState, good: Good) -> Option<(u32, f32)> {
+        hubs.iter()
+            .filter(|h| self.hub_amount(h.id, good) > 0)
             .map(|h| (h.id, dist_to(h, from) + dist_to(b, center(h))))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .or_else(|| {
@@ -432,17 +433,21 @@ impl World {
 
     /// Hersteller, bei dem der Weg Träger → Hersteller → Betrieb `b` am kürzesten ist und der
     /// `good` fertig hat (noch nicht vorgemerkt): (Id, Weglänge, Menge).
-    fn direct_source(
-        &self,
-        from: (f32, f32),
-        b: &BuildingState,
-        good: Good,
-        area: Option<((f32, f32), f32)>,
-        reserved: &Reserved,
-    ) -> Option<(u32, f32, u32)> {
+    /// Mögliche Hersteller für `direct_source`: einmal je Auftragssuche statt für jeden Betrieb
+    /// und jede Ware alle Gebäude der Karte.
+    fn direct_sources(&self, owner: u32, area: Option<((f32, f32), f32)>) -> Vec<&BuildingState> {
         self.buildings
             .iter()
-            .filter(|s| s.owner == b.owner && s.id != b.id && within(area, s) && !s.settings.worker_carries && !self.is_hub(s))
+            .filter(|s| s.owner == owner && within(area, s) && !s.settings.worker_carries && !self.is_hub(s))
+            .collect()
+    }
+
+    /// `sources`: mögliche Hersteller (eigene Betriebe im Umkreis, die nicht selbst tragen und
+    /// kein Lager sind, in der Reihenfolge von `buildings`; siehe `direct_sources`).
+    fn direct_source(&self, sources: &[&BuildingState], from: (f32, f32), b: &BuildingState, good: Good, reserved: &Reserved) -> Option<(u32, f32, u32)> {
+        sources
+            .iter()
+            .filter(|s| s.owner == b.owner && s.id != b.id)
             .filter_map(|s| {
                 let inv = self.inventories.get(&s.id)?;
                 let is_input = s
@@ -534,6 +539,30 @@ impl World {
                 .map(|c| self.service_area(c.home))
                 .collect()
         };
+        // Eigene Lager einmal vorab (statt für jeden Betrieb und jede Ware alle Gebäude
+        // durchzugehen), und je Ware, ob eins sie nimmt (wie `nearest_hub(..).is_some()`).
+        let hubs: Vec<&BuildingState> = self.buildings.iter().filter(|h| h.owner == owner && self.is_hub(h)).collect();
+        let sources = self.direct_sources(owner, area);
+        let mut hub_takes: Vec<(Good, bool)> = Vec::new();
+        let mut takes = |g: Good| match hub_takes.iter().find(|t| t.0 == g) {
+            Some(t) => t.1,
+            None => {
+                let yes = hubs.iter().any(|h| h.kind != protocol::BuildingKind::SiegeCamp && self.hub_accepts(h, g));
+                hub_takes.push((g, yes));
+                yes
+            }
+        };
+        // Platz im Vorrat je Ware: der Vorrat ändert sich während der Suche nicht, und
+        // `room` rechnet jedes Mal alle Lagerplätze durch.
+        let mut rooms: Vec<(Good, u32)> = Vec::new();
+        let mut room_of = |g: Good| match rooms.iter().find(|r| r.0 == g) {
+            Some(r) => r.1,
+            None => {
+                let n = stock.room(g);
+                rooms.push((g, n));
+                n
+            }
+        };
         let mut best: Option<(f32, Job)> = None;
         let offer = |best: &mut Option<(f32, Job)>, d: f32, job: Job| {
             if best.as_ref().is_none_or(|(bd, _)| d < *bd) {
@@ -557,15 +586,15 @@ impl World {
                 b.settings.recipe.as_ref().and_then(|r| self.economy.recipe(r)).map_or(&[], |r| &r.inputs);
             let d = dist_to(b, u.pos);
             // Abholen: alles, was kein Eingang ist, wenn ein Lager es nimmt.
-            for g in inv.state().goods {
+            for g in inv.present() {
                 if self_carry {
                     break;
                 }
-                if !moves(g.good) || inputs.iter().any(|i| i.good == g.good) || self.nearest_hub(owner, u.pos, g.good).is_none() {
+                if !moves(g.good) || inputs.iter().any(|i| i.good == g.good) || !takes(g.good) {
                     continue;
                 }
                 let free = g.amount.saturating_sub(Reserved::get(&reserved.pickup, (b.id, g.good)));
-                let room = stock.room(g.good);
+                let room = room_of(g.good);
                 let amount = free.min(per_slot(g.good)).min(room);
                 if free >= cart_min && free_carts.iter().any(|a| within(*a, b)) {
                     continue;
@@ -599,7 +628,7 @@ impl World {
                 }
                 let mut choice: Option<(f32, Job)> = None;
                 // Erst zum Lager, dann zum Betrieb: das Lager mit dem kürzesten Gesamtweg.
-                if let Some((hub, via)) = self.supply_hub(owner, u.pos, b, i.good) {
+                if let Some((hub, via)) = self.supply_hub_in(&hubs, owner, u.pos, b, i.good) {
                     let keep = b.settings.keep_in_stock.iter().find(|g| g.good == i.good).map_or(0, |g| g.amount);
                     let there = stock
                         .amount(i.good)
@@ -612,7 +641,7 @@ impl World {
                     }
                 }
                 // Oder direkt vom Hersteller, der die Ware fertig hat, wenn der Weg nicht länger ist.
-                if let Some((src, via, free)) = self.direct_source(u.pos, b, i.good, area, reserved) {
+                if let Some((src, via, free)) = self.direct_source(&sources, u.pos, b, i.good, reserved) {
                     let amount = need.min(free);
                     if amount >= min_load && choice.as_ref().is_none_or(|(d, _)| via <= *d) {
                         let kind = JobKind::Direct { from: src, to: b.id };
@@ -634,7 +663,7 @@ impl World {
                     if need == 0 {
                         continue;
                     }
-                    let Some((hub, via)) = self.supply_hub(owner, u.pos, b, g.good) else { continue };
+                    let Some((hub, via)) = self.supply_hub_in(&hubs, owner, u.pos, b, g.good) else { continue };
                     let there = stock.amount(g.good).saturating_sub(Reserved::get(&reserved.central, (owner, g.good)));
                     let amount = need.min(there);
                     if amount > 0 {
