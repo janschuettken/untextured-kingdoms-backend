@@ -99,7 +99,7 @@ fn builtin_def() -> Option<EconomyDef> {
 /// Format 4: `build_radius` einmal je Gebäude statt je Stufe.
 /// Format 5: Feuer (`fire`, Stufe `fire_risk`, Einheit `ignite_seconds`, Feuerwache).
 /// Format 6: Brandpfeile (Einheit `fire_arrow_percent`, `fire.arrows_per_pitch`, Pech, Pechsiederei).
-pub const FORMAT: u32 = 6;
+pub const FORMAT: u32 = 7;
 
 /// Werte, die je Gebäudestufe gelten. Fehlen sie in einer Stufe, gilt die Stufe davor.
 const LEVEL_FIELDS: [&str; 15] = [
@@ -303,6 +303,9 @@ impl Economy {
         }
         if format < 6 {
             add_fire_arrows_from_builtin(&mut def);
+        }
+        if format < 7 {
+            move_arrows_to_arrow_store(&mut def);
         }
         fill_damage(&mut def);
         let mut buildings = HashMap::new();
@@ -745,6 +748,16 @@ fn add_pitch(def: &mut EconomyDef) {
 
 /// Vor Format 6: Brandpfeile der Schützen (Chance, Köcher) und das Rezept beim Pfeilmacher
 /// aus den eingebauten Werten.
+/// Format 7: Pfeile lagern im eigenen Pfeillager, nicht mehr in der Waffenkammer.
+fn move_arrows_to_arrow_store(def: &mut EconomyDef) {
+    if !def.buildings.iter().any(|b| b.kind == BuildingKind::ArrowStore) {
+        return;
+    }
+    if let Some(a) = def.buildings.iter_mut().find(|b| b.kind == BuildingKind::Armory) {
+        a.hub_goods.retain(|g| !matches!(g, protocol::Good::Arrows | protocol::Good::FireArrows));
+    }
+}
+
 fn add_fire_arrows_from_builtin(def: &mut EconomyDef) {
     let Some(base) = builtin_def() else { return };
     for u in &mut def.units {
@@ -938,7 +951,8 @@ mod tests {
         assert!(eco.def.goods.contains(&Good::Arrows));
         assert!(eco.building(BuildingKind::Fletcher).is_some());
         assert!(eco.recipe("make_arrows").is_some());
-        assert!(eco.building(BuildingKind::Armory).unwrap().hub_goods.contains(&Good::Arrows));
+        assert!(eco.building(BuildingKind::ArrowStore).unwrap().hub_goods.contains(&Good::Arrows), "Pfeile ins Pfeillager");
+        assert!(!eco.building(BuildingKind::Armory).unwrap().hub_goods.contains(&Good::Arrows), "nicht mehr in die Waffenkammer");
         assert!(eco.per_slot(Good::Arrows) > 1);
         assert!(eco.unit(UnitKind::Archer).is_some_and(|u| u.shots > 0 && u.ammo.is_some()));
         let cat = eco.unit(UnitKind::Catapult).unwrap();
@@ -970,7 +984,7 @@ mod tests {
         for b in &eco.def.buildings {
             assert!(eco.building(b.kind).is_some());
         }
-        assert_eq!(eco.def.buildings.len(), 45);
+        assert_eq!(eco.def.buildings.len(), 46);
         assert!(eco.def.buildings.iter().any(|b| b.hub), "ohne Lager kein Transport");
     }
 

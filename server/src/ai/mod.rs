@@ -508,6 +508,7 @@ impl Computer {
         let raw = |k: BuildingKind| {
             world.economy.building(k).is_some_and(|d| matches!(d.category, BuildingCategory::Raw | BuildingCategory::Military))
                 || k == BuildingKind::Armory
+                || k == BuildingKind::ArrowStore
         };
         self.profile
             .build_order

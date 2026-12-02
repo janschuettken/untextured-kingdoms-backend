@@ -1425,10 +1425,10 @@ mod tests {
         let a = w.units.iter().find(|u| u.id == 9300).unwrap();
         assert_eq!(w.snapshot_unit_shots(a), Some(0));
         // Lager mit Pfeilen gleich daneben: der Köcher füllt sich dort, es geht weiter.
-        let store = w.place_building_rotated(1, BuildingKind::Armory, 36, 28, 0, 1).unwrap().id;
+        let store = w.place_building_rotated(1, BuildingKind::ArrowStore, 36, 28, 0, 1).unwrap().id;
         w.admin_give(1, &[GoodAmount { good: Good::Arrows, amount: 50 }], 0);
         run(&mut w, 1.0);
-        assert!(w.hub_amount(store, Good::Arrows) > 0, "Pfeile liegen in der Waffenkammer");
+        assert!(w.hub_amount(store, Good::Arrows) > 0, "Pfeile liegen im Pfeillager");
         let before = w.stocks[&1].amount(Good::Arrows);
         assert!(archer_duel(&mut w, 8.0) > 0, "nach dem Auffüllen schießt er wieder");
         assert!(w.stocks[&1].amount(Good::Arrows) < before, "Pfeile kamen aus dem Vorrat");
@@ -1453,7 +1453,7 @@ mod tests {
         let mut w = world();
         let per = w.economy.per_slot(Good::Arrows);
         assert!(per > 1, "Pfeile: mehrere Stück je Lagerplatz");
-        let store = w.place_building_rotated(1, BuildingKind::Armory, 36, 28, 0, 1).unwrap().id;
+        let store = w.place_building_rotated(1, BuildingKind::ArrowStore, 36, 28, 0, 1).unwrap().id;
         run(&mut w, 0.1);
         let cap = w.hub_capacity(store);
         w.admin_give(1, &[GoodAmount { good: Good::Arrows, amount: cap * per }], 0);
@@ -1506,10 +1506,10 @@ mod tests {
     fn traeger_bringen_pfeile_auf_die_mauer() {
         let mut w = wall_archer_world();
         assert_eq!(archer_duel(&mut w, 8.0), 3, "Köcher leer");
-        let store = w.place_building_rotated(1, BuildingKind::Armory, 30, 10, 0, 1).unwrap().id;
+        let store = w.place_building_rotated(1, BuildingKind::ArrowStore, 30, 10, 0, 1).unwrap().id;
         w.admin_give(1, &[GoodAmount { good: Good::Arrows, amount: 50 }], 0);
         run(&mut w, 1.0);
-        assert!(w.hub_amount(store, Good::Arrows) > 0, "Pfeile liegen in der Waffenkammer");
+        assert!(w.hub_amount(store, Good::Arrows) > 0, "Pfeile liegen im Pfeillager");
         assert_eq!(archer_duel(&mut w, 20.0), 0, "Waffenkammer zu weit weg, niemand bringt etwas");
         // Schuppen Stufe 1: nur Träger, kein Karren.
         w.place_building_rotated(1, BuildingKind::CartShed, 40, 10, 0, 1).unwrap();
@@ -1535,7 +1535,7 @@ mod tests {
         w.units.iter_mut().find(|u| u.id == 9300).unwrap().pos = (40.5, 40.5);
         w.units.iter_mut().find(|u| u.id == 9301).unwrap().pos = (40.5, 47.5);
         assert_eq!(archer_duel(&mut w, 8.0), 3);
-        w.place_building_rotated(1, BuildingKind::Armory, 30, 10, 0, 1).unwrap();
+        w.place_building_rotated(1, BuildingKind::ArrowStore, 30, 10, 0, 1).unwrap();
         w.admin_give(1, &[GoodAmount { good: Good::Arrows, amount: 50 }], 0);
         w.place_building_rotated(1, BuildingKind::CartShed, 40, 10, 0, 1).unwrap();
         assert_eq!(archer_duel(&mut w, 60.0), 0, "im Feld nur Karren");

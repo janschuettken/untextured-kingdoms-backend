@@ -539,7 +539,7 @@ mod tests {
     #[test]
     fn brandpfeile_kommen_aus_dem_lager_in_den_koecher() {
         let mut w = world();
-        let store = w.place_building(1, BuildingKind::Armory, 20, 20).unwrap().id;
+        let store = w.place_building(1, BuildingKind::ArrowStore, 20, 20).unwrap().id;
         w.buildings.iter_mut().find(|b| b.id == store).unwrap().site = None;
         w.admin_give(1, &[protocol::GoodAmount { good: protocol::Good::FireArrows, amount: 20 }], 0);
         let id = w.next_unit_id;

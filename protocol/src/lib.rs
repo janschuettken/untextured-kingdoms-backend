@@ -1399,6 +1399,8 @@ pub enum BuildingKind {
     Barracks,
     /// Waffenkammer: Lager nur für Waffen und Rüstungen.
     Armory,
+    /// Pfeillager: Lager nur für Pfeile und Brandpfeile.
+    ArrowStore,
     /// Kornspeicher: Lager nur für Lebensmittel.
     Granary,
     /// Weg aus Holzbohlen: darauf läuft man schneller.
