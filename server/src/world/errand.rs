@@ -108,7 +108,7 @@ impl World {
         let stock = self.stocks.get(&owner);
         // Abliefern: alles, was kein Eingang ist. Braucht ein anderer Betrieb die Ware
         // gerade, geht sie direkt dorthin, sonst ins Lager.
-        let out = inv.state().goods.into_iter().find_map(|g| {
+        let out = inv.present().into_iter().find_map(|g| {
             if inputs.iter().any(|i| i.good == g.good) {
                 return None;
             }

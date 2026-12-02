@@ -7,7 +7,7 @@
 //! `balance_hubs` nach jedem Takt aus: Neues kommt ins erste passende Lager,
 //! Verbrauchtes geht vom größten Bestand ab.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use protocol::{BuildingKind, Good, GoodAmount};
 
@@ -84,6 +84,17 @@ impl World {
             .filter(|b| self.economy.building(b.kind).is_some_and(|d| d.hub))
             .map(|b| (b.id, b.owner, self.hub_allowed(b), b.settings.evict.clone()))
             .collect();
+        // Stelle in `buildings` und Gesamtplatz je Lager: ändern sich hier nicht, und beides
+        // nachzuschlagen hieß sonst, für jede Ware und jedes Lager alle Gebäude durchzugehen.
+        let at: HashMap<u32, (usize, u32)> = self
+            .buildings
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| self.economy.building(b.kind).is_some_and(|d| d.hub))
+            .map(|(i, b)| (b.id, (i, self.hub_capacity_of(b))))
+            .collect();
+        let room = |w: &World, hub: u32, good: Good| at.get(&hub).map_or(0, |&(i, cap)| w.hub_room_of(&w.buildings[i], cap, good));
+        let cap = |hub: u32| at.get(&hub).map_or(0, |&(_, cap)| cap);
         let alive: BTreeSet<u32> = hubs.iter().map(|h| h.0).collect();
         let camps: BTreeSet<u32> = self.buildings.iter().filter(|b| b.kind == BuildingKind::SiegeCamp).map(|b| b.id).collect();
         self.hub_goods.retain(|id, _| alive.contains(id));
@@ -93,7 +104,7 @@ impl World {
             if mine.is_empty() {
                 continue;
             }
-            let total: Vec<GoodAmount> = self.stocks[&owner].state().goods;
+            let total: Vec<GoodAmount> = self.stocks[&owner].present();
             let mut goods: BTreeSet<Good> = total.iter().map(|g| g.good).collect();
             for h in &mine {
                 goods.extend(self.hub_goods.get(&h.0).into_iter().flat_map(|g| g.keys().copied()));
@@ -109,7 +120,7 @@ impl World {
                     // Erst dorthin, wo die Ware hin darf und Platz ist; Rest ins erste passende Lager.
                     let mut left = want - have;
                     for h in mine.iter().filter(stores) {
-                        let n = self.hub_room(h.0, good).min(left);
+                        let n = room(self, h.0, good).min(left);
                         self.hub_add(h.0, good, n);
                         left -= n;
                     }
@@ -137,13 +148,13 @@ impl World {
                 }
                 // Volle Lager geben ab, was nicht mehr hineinpasst (Gesamtplatz je Lager).
                 for h in &mine {
-                    let over = (self.hub_total(h.0).saturating_sub(self.hub_capacity(h.0)) * self.economy.per_slot(good)).min(self.hub_amount(h.0, good));
+                    let over = (self.hub_total(h.0).saturating_sub(cap(h.0)) * self.economy.per_slot(good)).min(self.hub_amount(h.0, good));
                     if over == 0 {
                         continue;
                     }
                     let mut left = over;
                     for o in mine.iter().filter(stores).filter(|o| o.0 != h.0) {
-                        let n = self.hub_room(o.0, good).min(left);
+                        let n = room(self, o.0, good).min(left);
                         self.hub_take(h.0, good, n);
                         self.hub_add(o.0, good, n);
                         left -= n;
@@ -159,8 +170,13 @@ impl World {
     /// So viel passt insgesamt in dieses Lager: Vorratslager `storehouse_capacity`, Bergfried `base_capacity`.
     /// `hub_capacity` aus den Gebäudedaten, sonst wie früher.
     pub(super) fn hub_capacity(&self, hub: u32) -> u32 {
-        let e = &self.economy.def;
         let Some(b) = self.buildings.iter().find(|b| b.id == hub) else { return 0 };
+        self.hub_capacity_of(b)
+    }
+
+    /// Wie `hub_capacity`, für ein schon gefundenes Lager.
+    fn hub_capacity_of(&self, b: &protocol::BuildingState) -> u32 {
+        let e = &self.economy.def;
         match (self.economy.building(b.kind).map_or(0, |d| d.at(b.level).hub_capacity), b.kind) {
             (n, _) if n > 0 => n,
             (_, BuildingKind::Storehouse) => e.storehouse_capacity,
@@ -170,13 +186,18 @@ impl World {
 
     pub(super) fn hub_room(&self, hub: u32, good: Good) -> u32 {
         let Some(b) = self.buildings.iter().find(|b| b.id == hub) else { return 0 };
+        self.hub_room_of(b, self.hub_capacity_of(b), good)
+    }
+
+    /// Wie `hub_room`, für ein schon gefundenes Lager mit Gesamtplatz `capacity`.
+    fn hub_room_of(&self, b: &protocol::BuildingState, capacity: u32, good: Good) -> u32 {
         if !self.hub_accepts(b, good) {
             return 0;
         }
         let per = self.economy.per_slot(good);
-        let have = self.hub_amount(hub, good);
+        let have = self.hub_amount(b.id, good);
         let slack = have.div_ceil(per) * per - have;
-        self.hub_capacity(hub).saturating_sub(self.hub_total(hub)) * per + slack
+        capacity.saturating_sub(self.hub_total(b.id)) * per + slack
     }
 
     /// Belegte Lagerplätze in diesem Lager (Waren mit `per_slot` teilen sich einen Platz).

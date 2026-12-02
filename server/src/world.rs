@@ -2038,6 +2038,7 @@ impl World {
 
     pub fn snapshot(&self) -> Vec<UnitState> {
         let crews = self.crew_counts();
+        let index: HashMap<u32, usize> = self.buildings.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
         self.units
             .iter()
             .map(|u| UnitState {
@@ -2049,7 +2050,7 @@ impl World {
                 moving: !u.path.is_empty(),
                 carrying: u.carrying.map(|g| g.good),
                 on_wall: u.on_wall,
-                inside: self.inside(u),
+                inside: self.inside_indexed(u, &index),
                 hp: self.unit_hp(u),
                 mounted: u.mounted,
                 horse_hp: if u.mounted { self.economy.def.army.horse_hp.saturating_sub(u.horse_damage) } else { 0 },
@@ -2137,6 +2138,21 @@ impl World {
         }
         let Some(b) = u.home.and_then(|h| self.buildings.iter().find(|b| b.id == h)) else { return false };
         self.at_door(b, u.pos)
+    }
+
+    /// Wie `inside`, mit Gebäude-Index (Id → Stelle in `buildings`) für viele Einheiten auf einmal.
+    fn inside_indexed(&self, u: &Unit, index: &HashMap<u32, usize>) -> bool {
+        // Nur der letzte Fall braucht das Gebäude; bis dahin genau wie `inside`.
+        if u.kind == UnitKind::Worker
+            && u.home.is_some_and(|h| !self.unstaffed.contains(&h))
+            && u.path.is_empty()
+            && u.carrying.is_none()
+            && !matches!(u.gather, Some(gather::Gather::Working { .. } | gather::Gather::ToTile(_)))
+        {
+            let Some(b) = u.home.and_then(|h| index.get(&h)).map(|&i| &self.buildings[i]) else { return false };
+            return self.at_door(b, u.pos);
+        }
+        self.inside(u)
     }
 }
 

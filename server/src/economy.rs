@@ -238,7 +238,29 @@ pub const ECONOMY_JSON: &str = include_str!("../data/economy.json");
 #[derive(Clone)]
 pub struct Economy {
     pub def: EconomyDef,
-    buildings: HashMap<BuildingKind, usize>,
+    /// Stelle in `def.buildings` je Art (`kind as usize`; `NONE` = gibt es nicht). Ein Feld
+    /// statt HashMap: `building()` fällt in jedem Takt zehntausendfach an.
+    building_at: Vec<u16>,
+    /// Dasselbe für `def.units`.
+    unit_at: Vec<u16>,
+}
+
+/// Kein Eintrag in `building_at` / `unit_at`.
+const NONE: u16 = u16::MAX;
+
+/// Stelle je Art in einer Liste von Definitionen (die Art als Zahl ist der Index).
+fn index_by_kind(kinds: impl Iterator<Item = usize>) -> Vec<u16> {
+    let mut at = Vec::new();
+    for (i, k) in kinds.enumerate() {
+        if at.len() <= k {
+            at.resize(k + 1, NONE);
+        }
+        // Doppelte Arten: wie vorher bei `find` gilt die erste.
+        if at[k] == NONE {
+            at[k] = i as u16;
+        }
+    }
+    at
 }
 
 impl Economy {
@@ -516,7 +538,9 @@ impl Economy {
         {
             return Err("Eine Ware wird benutzt, steht aber nicht in goods".into());
         }
-        Ok(Economy { def, buildings })
+        let building_at = index_by_kind(def.buildings.iter().map(|b| b.kind as usize));
+        let unit_at = index_by_kind(def.units.iter().map(|u| u.kind as usize));
+        Ok(Economy { def, building_at, unit_at })
     }
 
     /// Wirtschaftsdaten aus einer Datei. Fehlt sie, gelten die eingebauten Werte.
@@ -562,7 +586,10 @@ impl Economy {
     }
 
     pub fn building(&self, kind: BuildingKind) -> Option<&BuildingDef> {
-        self.buildings.get(&kind).map(|&i| &self.def.buildings[i])
+        match self.building_at.get(kind as usize) {
+            Some(&i) if i != NONE => self.def.buildings.get(i as usize),
+            _ => None,
+        }
     }
 
     /// So viele Stück dieser Ware passen auf einen Lagerplatz (mindestens 1).
@@ -576,7 +603,10 @@ impl Economy {
     }
 
     pub fn unit(&self, kind: UnitKind) -> Option<&UnitDef> {
-        self.def.units.iter().find(|u| u.kind == kind)
+        match self.unit_at.get(kind as usize) {
+            Some(&i) if i != NONE => self.def.units.get(i as usize),
+            _ => None,
+        }
     }
 
     /// Schadenswerte einer Einheit nach Art. Ohne Liste zählt `attack` (Nah- oder Fernkampf
