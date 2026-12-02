@@ -99,6 +99,8 @@ pub struct Match {
     /// Spielstände: zuletzt vergebene Nummer und (unter dieser Sperre) zuletzt geschriebene.
     pub save_seq: AtomicU64,
     pub saved_seq: Mutex<u64>,
+    /// Zuletzt in die Datei geschrieben (Unix-Sekunden; 0: noch nie).
+    pub saved_at: AtomicU64,
     /// Läuft gerade ein automatisches Speichern im Hintergrund?
     saving: Arc<AtomicBool>,
 }
@@ -288,6 +290,7 @@ impl Match {
             load: Mutex::new(TickLoad::new()),
             save_seq: AtomicU64::new(0),
             saved_seq: Mutex::new(0),
+            saved_at: AtomicU64::new(0),
             saving: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -449,11 +452,13 @@ fn game_loop(hub: Arc<Hub>, game: Arc<Game>, state: Arc<Match>) {
             // Im Tick nur den Stand festhalten; JSON und Datei schreibt ein eigener Thread,
             // sonst gibt es einmal pro Minute eine Lastspitze.
             if let Some(save) = phases.time(Phase::Save, || hub.prepare_save(&game)) {
-                let (saving, id) = (state.saving.clone(), game.id);
+                let (saving, id, hub) = (state.saving.clone(), game.id, hub.clone());
                 saving.store(true, Ordering::Relaxed);
                 std::thread::spawn(move || {
-                    if let Err(e) = save.write() {
-                        warn!("Spiel {id}: automatisches Speichern fehlgeschlagen: {e}");
+                    match save.write() {
+                        // Die Lobby zeigt, wann zuletzt gespeichert wurde.
+                        Ok(()) => hub.notify(),
+                        Err(e) => warn!("Spiel {id}: automatisches Speichern fehlgeschlagen: {e}"),
                     }
                     saving.store(false, Ordering::Relaxed);
                 });

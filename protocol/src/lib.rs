@@ -626,6 +626,14 @@ pub struct GameSummary {
     #[serde(default)]
     #[ts(type = "number")]
     pub last_played: u64,
+    /// Gestartet (Unix-Sekunden; 0: wartet noch oder unbekannt).
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub started_at: u64,
+    /// Zuletzt gespeichert (Unix-Sekunden; 0: noch nie).
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub saved_at: u64,
     /// Entschieden (ein König oder Bündnis ist übrig): kann aufgeräumt werden.
     #[serde(default)]
     pub finished: bool,
