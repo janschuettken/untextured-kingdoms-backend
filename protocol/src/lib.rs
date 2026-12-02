@@ -2337,6 +2337,10 @@ pub struct BuildingSettings {
     /// die übrigen diese Fahrten liegen und bleiben bei der Wirtschaft.
     #[serde(default)]
     pub military: bool,
+    /// Nur Lager: diese Waren werden ausgelagert. Träger und Karren bringen sie in andere
+    /// eigene Lager, und hier wird von ihnen nichts mehr abgelegt.
+    #[serde(default)]
+    pub evict: Vec<Good>,
 }
 
 /// Wie sich ein Tor verhält.

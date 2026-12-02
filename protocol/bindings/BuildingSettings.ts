@@ -48,4 +48,9 @@ cart_deliveries: boolean,
  * Geräte, Baustellen der Belagerung, Belagerungslager). Gibt es solche Karren, lassen
  * die übrigen diese Fahrten liegen und bleiben bei der Wirtschaft.
  */
-military: boolean, };
+military: boolean, 
+/**
+ * Nur Lager: diese Waren werden ausgelagert. Träger und Karren bringen sie in andere
+ * eigene Lager, und hier wird von ihnen nichts mehr abgelegt.
+ */
+evict: Array<Good>, };

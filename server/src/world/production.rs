@@ -363,6 +363,7 @@ impl World {
             .stores
             .iter()
             .flatten()
+            .chain(&settings.evict)
             .chain(settings.keep_in_stock.iter().chain(&settings.stop_at).map(|g| &g.good))
             .any(|g| !goods.contains(g)) {
             return Err(Text::new("error.unknown_good"));

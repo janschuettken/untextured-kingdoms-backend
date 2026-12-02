@@ -46,6 +46,9 @@ const STALL_BONUS: f32 = 10_000.0;
 /// dadurch höchstens so viele Felder länger wird als über das Lager.
 const DIRECT_DETOUR: f32 = 10.0;
 
+/// Auslagern hat keine Eile: zählt wie so viele Felder längerer Weg.
+const EVICT_PENALTY: f32 = 20.0;
+
 /// Höchstens so viele Betriebe fährt ein Karren auf einer Sammelfahrt an.
 const TOUR_STOPS: usize = 4;
 
@@ -87,6 +90,9 @@ enum JobKind {
     Direct { from: u32, to: u32 },
     /// Ware aus einem Lager der Burg ins Belagerungslager `to` bringen (bleibt im Vorrat).
     Restock { to: u32 },
+    /// Ware, die im Lager `from` ausgelagert wird (`settings.evict`), in das Lager `to`
+    /// bringen (bleibt im Vorrat).
+    Relocate { from: u32, to: u32 },
     /// Nachschub aus dem Vorrat zum Belagerungsgerät `to` (Einheit) bringen.
     /// Abladen: `Stage::Unload(to)` mit der Einheiten-Id.
     Ammo { to: u32 },
@@ -145,7 +151,7 @@ impl Reserved {
                     *self.central.entry((owner, job.good)).or_default() += job.amount;
                 }
             }
-            (JobKind::Direct { from, to }, stage) => {
+            (JobKind::Direct { from, to } | JobKind::Relocate { from, to }, stage) => {
                 *self.incoming.entry((to, job.good)).or_default() += job.amount;
                 if matches!(stage, Stage::Load(_)) {
                     *self.pickup.entry((from, job.good)).or_default() += job.amount;
@@ -705,6 +711,37 @@ impl World {
                 }
             }
         }
+        // Auslagern: Ware aus einem Lager, das sie nicht mehr haben soll, ins nächste
+        // andere Lager mit Platz bringen.
+        if !military {
+            for h in self.buildings.iter().filter(|h| h.owner == owner && !h.settings.evict.is_empty() && self.is_hub(h) && within(area, h)) {
+                for &good in &h.settings.evict {
+                    if !moves(good) {
+                        continue;
+                    }
+                    let free = self.hub_amount(h.id, good).saturating_sub(Reserved::get(&reserved.pickup, (h.id, good)));
+                    if free == 0 {
+                        continue;
+                    }
+                    let target = self
+                        .buildings
+                        .iter()
+                        .filter(|t| t.owner == owner && t.id != h.id && t.kind != BuildingKind::SiegeCamp && self.is_hub(t))
+                        .map(|t| (t, self.hub_room(t.id, good).saturating_sub(Reserved::get(&reserved.incoming, (t.id, good)))))
+                        .filter(|&(_, room)| room > 0)
+                        .min_by(|a, b| dist_to(a.0, center(h)).total_cmp(&dist_to(b.0, center(h))));
+                    let Some((t, room)) = target else { continue };
+                    let amount = free.min(room).min(per_slot(good));
+                    // Karren erst ab der Mindestladung, außer es ist nur noch wenig übrig.
+                    if amount < min_load.min(free) {
+                        continue;
+                    }
+                    let via = dist_to(h, u.pos) + dist_to(t, center(h)) + EVICT_PENALTY;
+                    let job = Job { kind: JobKind::Relocate { from: h.id, to: t.id }, good, amount, stage: Stage::Load(h.id), rest: NO_REST };
+                    offer(&mut best, via, job);
+                }
+            }
+        }
         // Karren: reicht ein Betrieb allein nicht, mehrere gleiche nacheinander anfahren.
         if cart && !military && best.is_none() {
             for ((_, good), mut list) in groups {
@@ -745,7 +782,7 @@ impl World {
                 self.transport_wait.remove(&from);
                 self.transport_wait.remove(&to);
             }
-            JobKind::Ammo { .. } | JobKind::Restock { .. } => {}
+            JobKind::Ammo { .. } | JobKind::Restock { .. } | JobKind::Relocate { .. } => {}
         }
         self.units[k].job = Some(job);
         if !self.route(k, at, index) {
@@ -781,11 +818,13 @@ impl World {
                         self.dirty_buildings.insert(from);
                         n
                     }
-                    JobKind::Supply { .. } | JobKind::Ammo { .. } | JobKind::Restock { .. } => {
+                    JobKind::Supply { .. } | JobKind::Ammo { .. } | JobKind::Restock { .. } | JobKind::Relocate { .. } => {
+                        // Auslagern: nur, was noch in diesem Lager liegt.
+                        let here = if matches!(job.kind, JobKind::Relocate { .. }) { self.hub_amount(at, job.good) } else { u32::MAX };
                         let Some(stock) = self.stocks.get_mut(&owner) else {
                             return self.fail(k, index);
                         };
-                        let n = job.amount.min(stock.amount(job.good));
+                        let n = job.amount.min(stock.amount(job.good)).min(here);
                         stock.take_all(&[GoodAmount {
                             good: job.good,
                             amount: n,
@@ -834,7 +873,7 @@ impl World {
                 }
                 let dest = match kind {
                     JobKind::Pickup { .. } => self.nearest_hub(owner, self.units[k].pos, job.good),
-                    JobKind::Supply { to } | JobKind::Direct { to, .. } | JobKind::Restock { to } => Some(to),
+                    JobKind::Supply { to } | JobKind::Direct { to, .. } | JobKind::Restock { to } | JobKind::Relocate { to, .. } => Some(to),
                     JobKind::Ammo { .. } => None,
                 };
                 let Some(dest) = dest else {
@@ -851,7 +890,7 @@ impl World {
                     return;
                 };
                 let left = match job.kind {
-                    JobKind::Restock { .. } => {
+                    JobKind::Restock { .. } | JobKind::Relocate { .. } => {
                         // War nur unterwegs, gehört weiter zum Vorrat: ohne Platzprüfung zurück.
                         let Some(stock) = self.stocks.get_mut(&owner) else {
                             return;
@@ -895,7 +934,7 @@ impl World {
                     good: load.good,
                     amount: left,
                 });
-                if let JobKind::Supply { .. } | JobKind::Direct { .. } | JobKind::Restock { .. } = job.kind {
+                if let JobKind::Supply { .. } | JobKind::Direct { .. } | JobKind::Restock { .. } | JobKind::Relocate { .. } = job.kind {
                     // Passt nicht mehr hinein: Rest zurück ins Lager.
                     self.return_load(k, index);
                 } else {
@@ -944,7 +983,7 @@ impl World {
         ) || matches!(
             self.units[k].job,
             Some(Job {
-                kind: JobKind::Supply { .. } | JobKind::Direct { .. } | JobKind::Ammo { .. } | JobKind::Restock { .. },
+                kind: JobKind::Supply { .. } | JobKind::Direct { .. } | JobKind::Ammo { .. } | JobKind::Restock { .. } | JobKind::Relocate { .. },
                 ..
             })
         );
@@ -1243,7 +1282,7 @@ mod tests {
         let index: std::collections::HashMap<u32, usize> = w.buildings.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
         let target = |w: &World| match w.find_job(k, &super::Reserved::default(), &index).map(|j| j.kind) {
             Some(super::JobKind::Supply { to } | super::JobKind::Direct { to, .. } | super::JobKind::Pickup { from: to }) => to,
-            Some(super::JobKind::Ammo { .. } | super::JobKind::Restock { .. }) | None => 0,
+            Some(super::JobKind::Ammo { .. } | super::JobKind::Restock { .. } | super::JobKind::Relocate { .. }) | None => 0,
         };
         let set = |w: &mut World, id: u32, st: BuildingStatus| w.buildings.iter_mut().find(|b| b.id == id).unwrap().status = st;
         // Beide brauchen Holz, keiner steht: der nähere zuerst.
@@ -1464,6 +1503,110 @@ mod tests {
         granary(&mut w, 30, 12);
         run(&mut w, 40.0);
         assert_eq!(local(&w, orchard.id, Good::Fruit), 0, "jetzt in den Kornspeicher");
+    }
+
+    #[test]
+    fn auslagern_bringt_ware_in_andere_lager() {
+        let mut w = flat(60, 20);
+        let a = w
+            .place_building(1, BuildingKind::Storehouse, 2, 2)
+            .unwrap()
+            .id;
+        w.admin_give(
+            1,
+            &[GoodAmount {
+                good: Good::Iron,
+                amount: 30,
+            }],
+            0,
+        );
+        run(&mut w, 0.1);
+        let b = w
+            .place_building(1, BuildingKind::Storehouse, 40, 2)
+            .unwrap()
+            .id;
+        // Eisen liegt im ersten Lager; das zweite ist leer.
+        w.hub_take(a, Good::Iron, w.hub_amount(a, Good::Iron));
+        w.hub_take(b, Good::Iron, w.hub_amount(b, Good::Iron));
+        w.hub_add(a, Good::Iron, 30);
+        run(&mut w, 0.1);
+        assert_eq!(w.hub_amount(a, Good::Iron), 30);
+        assert_eq!(w.hub_amount(b, Good::Iron), 0);
+        let mut s = w
+            .buildings
+            .iter()
+            .find(|x| x.id == a)
+            .unwrap()
+            .settings
+            .clone();
+        s.evict = vec![Good::Iron];
+        w.configure(1, a, s).unwrap();
+        // Ohne Träger passiert nichts.
+        run(&mut w, 5.0);
+        assert_eq!(
+            w.hub_amount(a, Good::Iron),
+            30,
+            "ohne Träger bleibt es liegen"
+        );
+        shed(&mut w, 20, 12, 1);
+        run(&mut w, 240.0);
+        assert_eq!(w.hub_amount(a, Good::Iron), 0, "ausgelagert");
+        assert_eq!(w.hub_amount(b, Good::Iron), 30, "im anderen Lager");
+        assert_eq!(central(&w, Good::Iron), 30, "nichts verloren");
+        // Neues Eisen landet nicht mehr im ausgelagerten Lager.
+        w.admin_give(
+            1,
+            &[GoodAmount {
+                good: Good::Iron,
+                amount: 5,
+            }],
+            0,
+        );
+        run(&mut w, 0.1);
+        assert_eq!(w.hub_amount(a, Good::Iron), 0);
+        assert_eq!(w.hub_amount(b, Good::Iron), 35);
+    }
+
+    #[test]
+    fn verbrauch_nimmt_zuerst_aus_dem_ausgelagerten_lager() {
+        let mut w = flat(60, 20);
+        let a = w
+            .place_building(1, BuildingKind::Storehouse, 2, 2)
+            .unwrap()
+            .id;
+        let b = w
+            .place_building(1, BuildingKind::Storehouse, 40, 2)
+            .unwrap()
+            .id;
+        w.admin_give(
+            1,
+            &[GoodAmount {
+                good: Good::Iron,
+                amount: 20,
+            }],
+            0,
+        );
+        run(&mut w, 0.1);
+        w.hub_take(a, Good::Iron, w.hub_amount(a, Good::Iron));
+        w.hub_take(b, Good::Iron, w.hub_amount(b, Good::Iron));
+        w.hub_add(a, Good::Iron, 10);
+        w.hub_add(b, Good::Iron, 10);
+        let mut s = w
+            .buildings
+            .iter()
+            .find(|x| x.id == b)
+            .unwrap()
+            .settings
+            .clone();
+        s.evict = vec![Good::Iron];
+        w.configure(1, b, s).unwrap();
+        w.stocks.get_mut(&1).unwrap().take_all(&[GoodAmount {
+            good: Good::Iron,
+            amount: 8,
+        }]);
+        run(&mut w, 0.1);
+        assert_eq!(w.hub_amount(b, Good::Iron), 2);
+        assert_eq!(w.hub_amount(a, Good::Iron), 10);
     }
 
     #[test]

@@ -19,6 +19,9 @@ pub(super) const CAMP_DEFAULT: [(Good, u32); 6] = [(Good::Stone, 50), (Good::Boa
 /// Waren in einem Lager.
 pub type HubGoods = BTreeMap<Good, u32>;
 
+/// Ein Lager beim Angleichen: Id, Besitzer, erlaubte Waren (`None` = alle), ausgelagerte Waren.
+type Hub = (u32, u32, Option<Vec<Good>>, Vec<Good>);
+
 impl World {
     /// Ware in einem bestimmten Lager abgelegt (der Vorrat ist schon erhöht).
     pub(super) fn hub_add(&mut self, hub: u32, good: Good, n: u32) {
@@ -73,19 +76,20 @@ impl World {
 
     /// Bestand je Lager an den Gesamtvorrat angleichen.
     pub(super) fn balance_hubs(&mut self) {
-        // (Id, Besitzer, Waren, die es nehmen darf: Auswahl des Spielers und Art des Lagers)
-        let hubs: Vec<(u32, u32, Option<Vec<Good>>)> = self
+        // (Id, Besitzer, Waren, die es nehmen darf: Auswahl des Spielers und Art des Lagers,
+        // Waren, die ausgelagert werden)
+        let hubs: Vec<Hub> = self
             .buildings
             .iter()
             .filter(|b| self.economy.building(b.kind).is_some_and(|d| d.hub))
-            .map(|b| (b.id, b.owner, self.hub_allowed(b)))
+            .map(|b| (b.id, b.owner, self.hub_allowed(b), b.settings.evict.clone()))
             .collect();
         let alive: BTreeSet<u32> = hubs.iter().map(|h| h.0).collect();
         let camps: BTreeSet<u32> = self.buildings.iter().filter(|b| b.kind == BuildingKind::SiegeCamp).map(|b| b.id).collect();
         self.hub_goods.retain(|id, _| alive.contains(id));
         let owners: Vec<u32> = self.stocks.keys().copied().collect();
         for owner in owners {
-            let mine: Vec<&(u32, u32, Option<Vec<Good>>)> = hubs.iter().filter(|h| h.1 == owner).collect();
+            let mine: Vec<&Hub> = hubs.iter().filter(|h| h.1 == owner).collect();
             if mine.is_empty() {
                 continue;
             }
@@ -98,7 +102,9 @@ impl World {
                 let want = total.iter().find(|g| g.good == good).map_or(0, |g| g.amount);
                 let have: u32 = mine.iter().map(|h| self.hub_amount(h.0, good)).sum();
                 // Belagerungslager bekommen nichts zugeteilt (nur, was Karren hinbringen).
-                let stores = |h: &&&(u32, u32, Option<Vec<Good>>)| !camps.contains(&h.0) && h.2.as_ref().is_none_or(|s| s.contains(&good));
+                let allowed = |h: &&&Hub| !camps.contains(&h.0) && h.2.as_ref().is_none_or(|s| s.contains(&good));
+                // Wird die Ware dort ausgelagert, kommt nichts Neues hinzu.
+                let stores = |h: &&&Hub| allowed(h) && !h.3.contains(&good);
                 if want > have {
                     // Erst dorthin, wo die Ware hin darf und Platz ist; Rest ins erste passende Lager.
                     let mut left = want - have;
@@ -109,15 +115,17 @@ impl World {
                     }
                     // Rest ins erste passende Lager; nimmt keins die Ware (Essen ohne
                     // Kornspeicher, Waffen ohne Waffenkammer), bleibt sie im virtuellen Vorrat.
-                    if let (true, Some(to)) = (left > 0, mine.iter().find(stores)) {
+                    // Wird sie überall ausgelagert, eben doch dorthin.
+                    if let (true, Some(to)) = (left > 0, mine.iter().find(stores).or_else(|| mine.iter().find(allowed))) {
                         self.hub_add(to.0, good, left);
                     }
                 } else if have > want {
                     let mut extra = have - want;
-                    // Aus den Belagerungslagern zuletzt.
-                    let mut order: Vec<(bool, u32, u32)> = mine.iter().map(|h| (!camps.contains(&h.0), self.hub_amount(h.0, good), h.0)).collect();
+                    // Erst aus Lagern, die die Ware auslagern; aus den Belagerungslagern zuletzt.
+                    let mut order: Vec<(bool, bool, u32, u32)> =
+                        mine.iter().map(|h| (h.3.contains(&good), !camps.contains(&h.0), self.hub_amount(h.0, good), h.0)).collect();
                     order.sort_by(|a, b| b.cmp(a));
-                    let order: Vec<(u32, u32)> = order.into_iter().map(|(_, n, id)| (n, id)).collect();
+                    let order: Vec<(u32, u32)> = order.into_iter().map(|(_, _, n, id)| (n, id)).collect();
                     for (n, id) in order {
                         let take = n.min(extra);
                         self.hub_take(id, good, take);
@@ -160,7 +168,7 @@ impl World {
         }
     }
 
-    fn hub_room(&self, hub: u32, good: Good) -> u32 {
+    pub(super) fn hub_room(&self, hub: u32, good: Good) -> u32 {
         let Some(b) = self.buildings.iter().find(|b| b.id == hub) else { return 0 };
         if !self.hub_accepts(b, good) {
             return 0;
@@ -186,10 +194,13 @@ impl World {
         }
     }
 
-    /// Nimmt dieses Lager die Ware? Art des Lagers (`hub_goods`) und Auswahl des Spielers.
+    /// Nimmt dieses Lager die Ware? Art des Lagers (`hub_goods`) und Auswahl des Spielers;
+    /// wird sie hier ausgelagert (`settings.evict`), nicht.
     pub(super) fn hub_accepts(&self, b: &protocol::BuildingState, good: Good) -> bool {
         let only = self.economy.building(b.kind).map(|d| &d.hub_goods);
-        only.is_none_or(|o| o.is_empty() || o.contains(&good)) && b.settings.stores.as_ref().is_none_or(|s| s.contains(&good))
+        only.is_none_or(|o| o.is_empty() || o.contains(&good))
+            && b.settings.stores.as_ref().is_none_or(|s| s.contains(&good))
+            && !b.settings.evict.contains(&good)
     }
 
     /// Inhalt eines Lagers für die Anzeige.

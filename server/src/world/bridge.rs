@@ -101,6 +101,7 @@ impl World {
                 worker_carries: false,
                 cart_deliveries: false,
                 military: false,
+                evict: Vec::new(),
                 stop_at: Vec::new(),
             },
             status: BuildingStatus::Idle,
