@@ -1923,6 +1923,7 @@ impl World {
         let (carrier, cart) = (t.carrier_speed, t.cart_speed);
         let king = self.economy.def.movement.king_speed;
         let worker = self.economy.def.movement.worker_speed;
+        let firefighter = worker * (self.economy.def.fire.speed_percent.max(1.0) / 100.0);
         let horse = self.economy.def.army.horse_speed;
         let civil: Vec<f32> = (0..self.units.len()).map(|k| self.unit_hunger_factor(k)).collect();
         let soldier: Vec<f32> = self.units.iter().map(|u| if u.kind.is_soldier() { self.soldier_speed(u.owner, u.kind) } else { 0.0 }).collect();
@@ -1939,6 +1940,7 @@ impl World {
                 UnitKind::King => king,
                 UnitKind::Carrier => carrier * civil[k],
                 UnitKind::Cart | UnitKind::TradeCart => cart * civil[k],
+                UnitKind::Worker if unit.fire_job.is_some() => firefighter * civil[k],
                 UnitKind::Worker => worker * civil[k],
                 UnitKind::Spearman | UnitKind::Archer | UnitKind::Crossbowman | UnitKind::LightSwordsman | UnitKind::Swordsman | UnitKind::Knight | UnitKind::Healer | UnitKind::Builder => soldier[k],
                 UnitKind::Catapult | UnitKind::Trebuchet | UnitKind::Ballista | UnitKind::SiegeTower | UnitKind::Mantlet | UnitKind::Pavilion => siege[k],

@@ -430,6 +430,7 @@ mod tests {
             spread_percent: 100.0,
             extinguish_per_second: 0.2,
             water_seconds: 10.0,
+            speed_percent: 100.0,
         };
         for u in &mut e.def.units {
             u.fire_arrow_percent = if u.kind == UnitKind::Archer { 100.0 } else { 0.0 };
