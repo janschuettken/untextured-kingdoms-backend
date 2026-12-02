@@ -169,6 +169,7 @@ impl World {
                     gate: GateMode::Auto,
                     worker_carries: false,
                     cart_deliveries: true,
+                    military: false,
                     stop_at: Vec::new(),
                 },
                 status: BuildingStatus::Idle,
@@ -1072,6 +1073,41 @@ mod tests {
             }
         }
         assert!(done, "Karren haben geliefert, Katapult fertig");
+    }
+
+    #[test]
+    fn militaerkarren_fahren_fuers_heer_die_anderen_bleiben_bei_der_wirtschaft() {
+        let mut w = world();
+        let d = w.economy.def.units.iter_mut().find(|u| u.kind == UnitKind::Catapult).unwrap();
+        d.cost = vec![GoodAmount { good: Good::Boards, amount: 30 }];
+        d.seconds = 3.0;
+        w.place_building_rotated(1, BuildingKind::Storehouse, 14, 30, 0, 1).unwrap();
+        let eco_shed = w.place_building_rotated(1, BuildingKind::CartShed, 26, 30, 0, 1).unwrap().id;
+        let army_shed = w.place_building_rotated(1, BuildingKind::CartShed, 26, 38, 0, 1).unwrap().id;
+        let _ = w.upgrade(1, eco_shed);
+        let _ = w.upgrade(1, army_shed);
+        let mut settings = w.buildings.iter().find(|b| b.id == army_shed).unwrap().settings.clone();
+        settings.military = true;
+        w.configure(1, army_shed, settings).unwrap();
+        run(&mut w, 2.0);
+        let home_of = |w: &World, h: u32| w.units.iter().filter(|u| u.kind == UnitKind::Cart && u.home == Some(h)).count();
+        assert!(home_of(&w, eco_shed) > 0 && home_of(&w, army_shed) > 0, "beide Schuppen haben Karren");
+        builder(&mut w, 9001, 1, (85.5, 50.5));
+        let site = w.build_siege(1, &[9001], UnitKind::Catapult, (88, 50), false).unwrap().id;
+        let mut done = false;
+        for _ in 0..240 {
+            run(&mut w, 1.0);
+            for c in w.units.iter().filter(|u| u.kind == UnitKind::Cart) {
+                if c.job.is_some_and(|j| j.describe().1 == site) {
+                    assert_eq!(c.home, Some(army_shed), "nur Militärkarren fahren zur Baustelle");
+                }
+            }
+            if !w.buildings.iter().any(|b| b.id == site) {
+                done = true;
+                break;
+            }
+        }
+        assert!(done, "Militärkarren haben geliefert, Katapult fertig");
     }
 
     #[test]

@@ -42,4 +42,10 @@ stop_at: Array<GoodAmount>,
 /**
  * Karren füllen das Eingangslager auf (auch wenn der Arbeiter selbst trägt). Standard: an.
  */
-cart_deliveries: boolean, };
+cart_deliveries: boolean, 
+/**
+ * Nur Wagenschuppen: seine Karren fahren nur fürs Heer (Nachschub für Schützen und
+ * Geräte, Baustellen der Belagerung, Belagerungslager). Gibt es solche Karren, lassen
+ * die übrigen diese Fahrten liegen und bleiben bei der Wirtschaft.
+ */
+military: boolean, };

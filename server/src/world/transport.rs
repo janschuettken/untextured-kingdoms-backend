@@ -255,6 +255,16 @@ impl World {
         }
     }
 
+    /// Hat der Spieler Karren aus einem Militär-Wagenschuppen (`settings.military`)?
+    fn has_military_carts(&self, owner: u32, index: &HashMap<u32, usize>) -> bool {
+        self.units.iter().any(|c| {
+            c.owner == owner
+                && c.kind == UnitKind::Cart
+                && !self.idle_units.contains(&c.id)
+                && c.home.and_then(|h| index.get(&h)).is_some_and(|&i| self.buildings[i].settings.military)
+        })
+    }
+
     fn capacity(&self, kind: UnitKind) -> u32 {
         let t = &self.economy.def.transport;
         if kind == UnitKind::Cart {
@@ -504,6 +514,10 @@ impl World {
         let area = self.service_area(u.home);
         let home = u.home.and_then(|h| index.get(&h)).map(|&i| &self.buildings[i]);
         let moves = |g: Good| home.is_none_or(|h| stores(h, g));
+        // Militärkarren (Wagenschuppen mit `military`) fahren nur fürs Heer; gibt es welche,
+        // lassen die übrigen Karren diese Fahrten liegen und bleiben bei der Wirtschaft.
+        let military = cart && home.is_some_and(|h| h.settings.military);
+        let army_jobs = !cart || military || !self.has_military_carts(owner, index);
         // Große Ladungen lassen Träger für einen freien Karren liegen, der dort hinkommt.
         let free_carts: Vec<_> = if cart {
             Vec::new()
@@ -522,7 +536,7 @@ impl World {
         };
         // Für Sammelfahrten: gleiche Betriebe mit derselben Ware.
         let mut groups: Groups = HashMap::new();
-        for b in self.buildings.iter().filter(|b| b.owner == owner) {
+        for b in self.buildings.iter().filter(|b| b.owner == owner && !military) {
             let Some(inv) = self.inventories.get(&b.id) else { continue };
             if !within(area, b) {
                 continue;
@@ -606,7 +620,7 @@ impl World {
         }
         // Baustellen der Belagerungsgeräte: Karren fahren Baustoffe hin, egal wie weit
         // (auch außerhalb ihres Umkreises), mit Vorrang vor allem anderen.
-        if cart {
+        if cart && army_jobs {
             for b in self.buildings.iter().filter(|b| b.owner == owner) {
                 let Some(site) = &b.site else { continue };
                 for g in &site.needed {
@@ -627,7 +641,7 @@ impl World {
         // Nachschub für Belagerungsgeräte und Schützen: sobald ein Drittel des Vorrats
         // verschossen ist (oder alles), mit Vorrang wie die Baustellen. Karren fahren überall
         // hin; Träger bringen ihn nur zu Schützen auf Mauern und Türmen in ihrem Umkreis.
-        {
+        if army_jobs {
             let reaches = |d: &super::Unit| cart || ((d.on_wall || d.perch.is_some()) && within_point(area, d.pos));
             for dev in self.units.iter().filter(|d| d.owner == owner && d.crew_of.is_none() && reaches(d)) {
                 let Some((good, need)) = self.ammo_need(dev) else { continue };
@@ -663,7 +677,7 @@ impl World {
         }
         // Belagerungslager auffüllen, bis die eingestellten Mengen dort liegen (aus einem Lager
         // der Burg, nicht aus einem anderen Belagerungslager).
-        if cart {
+        if cart && army_jobs {
             for camp in self.buildings.iter().filter(|b| b.owner == owner && b.kind == protocol::BuildingKind::SiegeCamp && b.hp > 0) {
                 let room = self.hub_capacity(camp.id).saturating_sub(self.hub_total(camp.id));
                 for want in &camp.settings.keep_in_stock {
@@ -692,7 +706,7 @@ impl World {
             }
         }
         // Karren: reicht ein Betrieb allein nicht, mehrere gleiche nacheinander anfahren.
-        if cart && best.is_none() {
+        if cart && !military && best.is_none() {
             for ((_, good), mut list) in groups {
                 list.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let room = stock.room(good).min(per_slot(good));

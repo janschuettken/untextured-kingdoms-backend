@@ -100,6 +100,7 @@ impl World {
                 gate: GateMode::Auto,
                 worker_carries: false,
                 cart_deliveries: false,
+                military: false,
                 stop_at: Vec::new(),
             },
             status: BuildingStatus::Idle,

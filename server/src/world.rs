@@ -977,6 +977,7 @@ impl World {
             gate: GateMode::Auto,
             worker_carries: def.delivery.worker && self.worker_carries_default && (self.self_carry.contains(&player) || !self.cart_shed_covers(player, x, y, w, h)),
             cart_deliveries: def.delivery.carts,
+            military: false,
             stop_at,
         };
         let status = if settings.recipe.is_some() { BuildingStatus::Working } else { BuildingStatus::Idle };
