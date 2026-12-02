@@ -1,7 +1,7 @@
 //! Weitere Überlegungen des Computergegners: Holzfäller versetzen, Brücken schlagen,
 //! Wagenkarren nutzen, nach fertiger Burg weiterbauen und Angriffe mit Verbündeten abstimmen.
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 use std::sync::{Arc, Mutex};
 
 use protocol::{BuildingCategory, BuildingKind, ClientMsg, Good, ResourceKind, StockState};
@@ -326,9 +326,9 @@ impl Computer {
     /// Betriebe, deren Arbeiter nicht mehr selbst tragen: je Wagenschuppen mit Karren
     /// (ab `CART_LEVEL`) so viele, wie seine Karren schaffen (`PER_CART` je Karren), in
     /// seinem Umkreis, die am weitesten vom nächsten Lager zuerst (dort spart es am meisten).
-    pub(super) fn carted(&self, world: &World) -> std::collections::HashSet<u32> {
+    pub(super) fn carted(&self, world: &World) -> crate::fast::HashSet<u32> {
         let p = self.player;
-        let mut out = std::collections::HashSet::new();
+        let mut out = std::collections::HashSet::default();
         let own = || world.buildings.iter().filter(move |b| b.owner == p);
         let stores: Vec<(f32, f32)> = own().filter(|b| matches!(b.kind, BuildingKind::Keep | BuildingKind::Storehouse | BuildingKind::Granary)).map(center).collect();
         let to_store = |c: (f32, f32)| stores.iter().map(|s| (s.0 - c.0).hypot(s.1 - c.1)).fold(f32::MAX, f32::min);
@@ -362,7 +362,7 @@ impl Computer {
 
     /// Soll der Arbeiter dieses Betriebs selbst tragen (`carted` siehe oben)? `None` = egal
     /// (kein Betrieb mit Arbeiter).
-    pub(super) fn worker_should_carry(&self, world: &World, b: &protocol::BuildingState, carted: &std::collections::HashSet<u32>) -> Option<bool> {
+    pub(super) fn worker_should_carry(&self, world: &World, b: &protocol::BuildingState, carted: &crate::fast::HashSet<u32>) -> Option<bool> {
         let def = world.economy.building(b.kind)?;
         if !def.delivery.worker || def.levels.iter().all(|l| l.recipes.is_empty()) {
             return None;

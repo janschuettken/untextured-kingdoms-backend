@@ -223,7 +223,8 @@ impl World {
     /// Kommt man an keines heran, wie bisher das nächste nach Luftlinie (ohne Stehplatz).
     pub(super) fn fastest_gather_tile(&self, i: usize) -> Option<(usize, Option<(f32, f32)>)> {
         use std::cmp::Reverse;
-        use std::collections::{BinaryHeap, HashMap};
+        use std::collections::BinaryHeap;
+        use crate::fast::HashMap;
         let b = &self.buildings[i];
         let def = self.economy.building(b.kind)?;
         let fallback = || self.gather_tile(i).map(|t| (t, None));
@@ -246,7 +247,7 @@ impl World {
             def.gathers.contains(&self.map.resources[t]) && self.resource_left[t] > 0
         };
         let start = (door.0.floor() as i32, door.1.floor() as i32);
-        let mut best: HashMap<(i32, i32), u32> = HashMap::new();
+        let mut best: HashMap<(i32, i32), u32> = HashMap::default();
         let mut heap = BinaryHeap::new();
         best.insert(start, 0);
         heap.push(Reverse((0u32, start)));

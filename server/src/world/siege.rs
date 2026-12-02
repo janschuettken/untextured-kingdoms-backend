@@ -18,7 +18,7 @@
 //!   Schaden gibt es erst beim Einschlag: am Gebäude auf dem Feld und an Einheiten im Umkreis
 //!   `siege.splash` (0 = nur die nächste). Näher als `siege.min_range` schießt es nicht.
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 
 use protocol::{AttackTarget, BuildingKind, BuildingSettings, BuildingState, BuildingStatus, GateMode, GoodAmount, ServerMsg, Shot, SiteState, Text, UnitKind};
 
@@ -66,7 +66,7 @@ fn add(list: &mut Vec<GoodAmount>, good: protocol::Good, n: u32) {
 impl World {
     /// Wie viele Baumeister bedienen jedes Gerät (Id → Anzahl)?
     pub(super) fn crew_counts(&self) -> HashMap<u32, u32> {
-        let mut m = HashMap::new();
+        let mut m = HashMap::default();
         for u in &self.units {
             if let Some(d) = u.crew_of {
                 *m.entry(d).or_insert(0) += 1;
@@ -481,7 +481,7 @@ impl World {
         }
         // An der Baustelle mit leeren Händen: losgehen, wenn noch etwas fehlt. Wer Karren hat,
         // lässt die liefern (die fahren Baustellen bevorzugt an), die Baumeister bauen weiter.
-        let carts: std::collections::HashSet<u32> = self.units.iter().filter(|u| u.kind == UnitKind::Cart).map(|u| u.owner).collect();
+        let carts: crate::fast::HashSet<u32> = self.units.iter().filter(|u| u.kind == UnitKind::Cart).map(|u| u.owner).collect();
         let sites: Vec<BuildingState> = self.buildings.iter().filter(|b| b.site.is_some() && !carts.contains(&b.owner)).cloned().collect();
         for b in sites {
             let site = b.site.as_ref().expect("gefiltert");
@@ -776,7 +776,7 @@ impl World {
                 (u.id, (u.pos, u.vel, u.on_wall, r))
             })
             .collect();
-        let mut slot: HashMap<u32, usize> = HashMap::new();
+        let mut slot: HashMap<u32, usize> = HashMap::default();
         for k in 0..self.units.len() {
             let Some(d) = self.units[k].crew_of else { continue };
             let Some(&(p, vel, wall, r)) = devices.get(&d) else { continue };

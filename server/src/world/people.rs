@@ -19,7 +19,8 @@
 //! laufen: mehr Essen gleicht höhere Steuern aus. Wer hungert, hat nur
 //! `hungry_speed_percent`; Steuern zahlt nur, wer satt ist.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
+use crate::fast::{HashMap, HashSet};
 
 use protocol::{GoodAmount, PeopleState, UnitKind};
 
@@ -29,8 +30,8 @@ impl World {
     pub(super) fn step_people(&mut self, dt: f32) {
         let pop = self.economy.def.population.clone();
         let players: Vec<u32> = self.stocks.keys().copied().collect();
-        let mut unstaffed = HashSet::new();
-        let mut idle = HashSet::new();
+        let mut unstaffed = HashSet::default();
+        let mut idle = HashSet::default();
         let mut state_by_player: Vec<(u32, PeopleState)> = Vec::new();
         for player in players {
             let housing: u32 = self
@@ -73,8 +74,8 @@ impl World {
         let meal = pop.meal_seconds;
         let tax = self.economy.def.market.tax_per_meal;
         let rations: HashMap<u32, (u32, u32)> = self.stocks.keys().map(|&p| (p, (self.ration(p).food.max(1), self.tax_level(p).tax_percent))).collect();
-        let mut soonest: HashMap<u32, f32> = HashMap::new();
-        let mut hungry_count: HashMap<u32, u32> = HashMap::new();
+        let mut soonest: HashMap<u32, f32> = HashMap::default();
+        let mut hungry_count: HashMap<u32, u32> = HashMap::default();
         for k in 0..self.units.len() {
             let u = &self.units[k];
             let portion = match u.kind {
@@ -127,8 +128,8 @@ impl World {
             *s = s.min(left);
         }
         // Je Betrieb: Tempo seiner Arbeiter im Schnitt (Hunger bremst, Rationen und Steuern wirken).
-        let mut per: HashMap<u32, (u32, f32)> = HashMap::new();
-        let mut well_fed: HashMap<u32, u32> = HashMap::new();
+        let mut per: HashMap<u32, (u32, f32)> = HashMap::default();
+        let mut well_fed: HashMap<u32, u32> = HashMap::default();
         for k in 0..self.units.len() {
             let u = &self.units[k];
             if u.well_fed && !u.hungry && u.meal_in.is_some() {
@@ -182,7 +183,7 @@ impl World {
             }
         }
         let mut due: Vec<(usize, UnitKind)> = Vec::new();
-        let mut missing_any: HashSet<u32> = HashSet::new();
+        let mut missing_any: HashSet<u32> = HashSet::default();
         for (bi, b) in self.buildings.iter().enumerate() {
             let Some(def) = self.economy.building(b.kind) else { continue };
             let mut totals: BTreeMap<UnitKind, u32> = BTreeMap::new();

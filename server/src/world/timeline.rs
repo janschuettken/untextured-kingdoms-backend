@@ -6,7 +6,7 @@
 //! Angriffe sind Vorfälle: Kommt der nächste Treffer desselben Angreifers auf denselben
 //! Spieler (gleiche Art) innerhalb von `INCIDENT_GAP` Sekunden, wird der Eintrag verlängert.
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 
 use protocol::{BuildingKind, Milestone, TimelineEntry, TimelineEvent, UnitKind};
 

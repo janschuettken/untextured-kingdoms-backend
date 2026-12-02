@@ -40,6 +40,10 @@ const SMOOTH_LOOKAHEAD: usize = 48;
 const NEAR_SPAN: u32 = 128;
 /// So viele Felder Rand um Start und Ziel darf diese Suche nutzen (für Umwege).
 const NEAR_MARGIN: i32 = 32;
+/// Ab so vielen betrachteten Feldern merkt sich die Suche ihr Ergebnis (billige Wege nicht).
+const MEMO_EXPANSIONS: u32 = 300;
+/// Höchstens so viele gemerkte Wege.
+const MEMO_SIZE: usize = 2048;
 
 #[derive(Clone, Default)]
 struct Region {
@@ -99,6 +103,13 @@ pub struct NavGrid {
     /// Schnellstes Feld, für die Schätzung der Restkosten.
     max_speed: u16,
     scratch: RefCell<Scratch>,
+    /// Zuletzt gefundene teure Wege (Start, Ziel) → (Stand `version`, Weg). Träger, die nicht an
+    /// ihr Ziel kommen, fragen dieselbe Strecke oft Takt für Takt neu; bei gleichem Stand
+    /// kommt genau derselbe Weg heraus.
+    memo: RefCell<crate::fast::HashMap<((i32, i32), (i32, i32)), (u64, Vec<(i32, i32)>)>>,
+    /// Zählt jede Änderung an Verbindungen, Gebieten oder Tempo: gleicher Stand und gleiche
+    /// Start/Ziel-Felder ergeben denselben Weg.
+    pub version: u64,
 }
 
 impl NavGrid {
@@ -131,6 +142,8 @@ impl NavGrid {
             weighted: false,
             max_speed: 100,
             scratch: RefCell::new(Scratch::default()),
+            version: 0,
+            memo: RefCell::default(),
         };
         for y in 0..h {
             for x in 0..w {
@@ -181,6 +194,9 @@ impl NavGrid {
     fn update_speed(&mut self, i: usize) {
         let slope = if self.slope[i] { self.slope_percent as u32 } else { 100 };
         let v = (self.road[i] as u32 * slope / 100).clamp(1, u16::MAX as u32) as u16;
+        if self.speed[i] != v {
+            self.version += 1;
+        }
         self.speed[i] = v;
         self.max_speed = self.max_speed.max(v);
         self.weighted |= v != 100;
@@ -230,6 +246,7 @@ impl NavGrid {
     /// Blöcke, die das Rechteck (Felder, Ecken eingeschlossen) berührt, neu einteilen,
     /// danach sie und ihre Nachbarn neu verknüpfen.
     fn relabel(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        self.version += 1;
         let (cx0, cy0) = (x0.max(0) / CLUSTER, y0.max(0) / CLUSTER);
         let (cx1, cy1) = (x1.min(self.width as i32 - 1) / CLUSTER, y1.min(self.height as i32 - 1) / CLUSTER);
         for cy in cy0..=cy1 {
@@ -357,6 +374,9 @@ impl NavGrid {
                     bits |= 1 << b;
                 }
             }
+        }
+        if self.dirs[i] != bits {
+            self.version += 1;
         }
         self.dirs[i] = bits;
     }
@@ -527,6 +547,28 @@ impl NavGrid {
     /// zum erreichbaren Feld, das dem Ziel am nächsten ist.
     /// Liefert die Felder ohne das Startfeld.
     pub fn find_path(&self, start: (i32, i32), goal: (i32, i32)) -> Vec<(i32, i32)> {
+        if let Some((v, path)) = self.memo.borrow().get(&(start, goal)) {
+            if *v == self.version {
+                return path.clone();
+            }
+        }
+        let mut expanded = 0;
+        let path = self.search(start, goal, &mut expanded);
+        if expanded >= MEMO_EXPANSIONS {
+            let mut memo = self.memo.borrow_mut();
+            if memo.len() >= MEMO_SIZE {
+                memo.retain(|_, e| e.0 == self.version);
+                if memo.len() >= MEMO_SIZE {
+                    memo.clear();
+                }
+            }
+            memo.insert((start, goal), (self.version, path.clone()));
+        }
+        path
+    }
+
+    /// Feldgenaue Suche (A*); `expanded` zählt die betrachteten Felder.
+    fn search(&self, start: (i32, i32), goal: (i32, i32), expanded: &mut u32) -> Vec<(i32, i32)> {
         if !self.inside(start.0, start.1) {
             return Vec::new();
         }
@@ -613,6 +655,7 @@ impl NavGrid {
         open.push(Reverse((heuristic(start), si as u32)));
         let mut best = (heuristic(start), si);
         while let Some(Reverse((f, i))) = open.pop() {
+            *expanded += 1;
             let i = i as usize;
             let (x, y) = ((i as u32 % self.width) as i32, (i as u32 / self.width) as i32);
             let ci = s.cost[i];
@@ -767,6 +810,30 @@ mod tests {
         let path = nav.find_path((0, 0), (3, 0));
         assert_eq!(path.last(), Some(&(3, 0)));
         assert!(path.contains(&(1, 1)), "Weg führt über die Schräge");
+    }
+
+    #[test]
+    fn gemerkter_weg_gilt_nur_bis_zur_naechsten_aenderung() {
+        // Eine Wand mit Lücke: der Weg führt durch die Lücke (lang genug zum Merken).
+        let row = "0".repeat(60);
+        let mut map = GameMap::parse(&format!("{row}\n").repeat(60)).unwrap();
+        let nav = &mut map.nav;
+        nav.set_speed(0, 0, 150);
+        for y in (0..60).filter(|&y| y != 30) {
+            nav.set_blocked(30, y, true);
+        }
+        let first = nav.find_path((5, 5), (55, 5));
+        assert_eq!(first.last(), Some(&(55, 5)));
+        assert!(first.contains(&(30, 30)), "durch die Lücke");
+        assert_eq!(nav.find_path((5, 5), (55, 5)), first, "gleicher Stand: gleicher Weg");
+        // Lücke zu: jetzt nur noch bis ans nächste Feld vor der Wand, nicht der alte Weg.
+        nav.set_blocked(30, 30, true);
+        let closed = nav.find_path((5, 5), (55, 5));
+        assert_ne!(closed, first);
+        assert!(closed.iter().all(|&(x, _)| x < 30));
+        // Wieder auf: wieder durch.
+        nav.set_blocked(30, 30, false);
+        assert_eq!(nav.find_path((5, 5), (55, 5)), first);
     }
 
     #[test]

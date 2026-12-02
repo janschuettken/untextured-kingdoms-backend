@@ -5,6 +5,7 @@ mod accounts;
 mod ai;
 mod admin;
 mod economy;
+mod fast;
 mod game;
 mod lobby;
 mod mail;

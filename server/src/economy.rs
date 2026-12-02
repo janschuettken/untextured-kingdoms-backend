@@ -5,7 +5,7 @@
 //! Kosten und später die Übersicht der Produktionsketten daraus entstehen.
 //! Balancing heißt also: nur diese Datei ändern.
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 
 use protocol::{BuildingDef, BuildingKind, Damage, DamageType, EconomyDef, Good, GoodAmount, RecipeDef, ResourceKind, UnitDef, UnitKind};
 
@@ -331,7 +331,7 @@ impl Economy {
             move_arrows_to_arrow_store(&mut def);
         }
         fill_damage(&mut def);
-        let mut buildings = HashMap::new();
+        let mut buildings = HashMap::default();
         for (i, b) in def.buildings.iter().enumerate() {
             if buildings.insert(b.kind, i).is_some() {
                 return Err(format!("Gebäude {:?} doppelt", b.kind));
@@ -346,7 +346,7 @@ impl Economy {
                 return Err(format!("Gebäude {:?}: nur Träger und Karren gehören zu einem Gebäude", b.kind));
             }
         }
-        let mut ids = HashMap::new();
+        let mut ids = HashMap::default();
         for r in &def.recipes {
             if ids.insert(r.id.as_str(), r).is_some() {
                 return Err(format!("Rezept {} doppelt", r.id));

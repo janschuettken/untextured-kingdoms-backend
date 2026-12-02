@@ -4,7 +4,7 @@
 //! `admin.rs`). Die Stärke (`AiLevel`) ist davon getrennt: sie bestimmt Tempo, Bauliste und
 //! Mauer; der Charakter verschiebt Gewichte darauf (siehe `Profile::build`).
 
-use std::collections::HashSet;
+use crate::fast::HashSet;
 
 pub use protocol::{AiPersonalities, AiPersonality};
 
@@ -25,7 +25,7 @@ fn validate(all: &AiPersonalities) -> Result<(), String> {
     if all.personalities.is_empty() {
         return Err("mindestens ein Charakter".into());
     }
-    let mut ids = HashSet::new();
+    let mut ids = HashSet::default();
     for p in &all.personalities {
         let ok = (1..=32).contains(&p.id.len()) && p.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
         if !ok {

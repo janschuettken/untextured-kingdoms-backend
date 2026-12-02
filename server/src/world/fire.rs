@@ -6,7 +6,7 @@
 //! verbündeter Gebäude im Umkreis `service_radius` der Wache, löschen, solange ihr Wasser
 //! reicht (`fire.water_seconds`), und holen an der Wache neues.
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 
 use protocol::{AlertKind, AttackTarget, BuildingKind, DamageType, Shot};
 

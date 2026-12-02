@@ -5,7 +5,7 @@
 //! kommt erst wieder, wenn die Feinde weg waren und `army.alert_seconds` vergangen sind;
 //! „Gebäude angegriffen“ höchstens alle `army.alert_seconds`, solange weiter Schaden kommt.
 
-use std::collections::{HashMap, HashSet};
+use crate::fast::{HashMap, HashSet};
 
 use protocol::{AlertKind, BuildingKind, ServerMsg};
 
@@ -46,7 +46,7 @@ impl World {
             .filter(|b| b.kind == BuildingKind::Keep && !self.is_eliminated(b.owner))
             .map(|b| (b.owner, (b.x as f32 + b.w as f32 / 2.0, b.y as f32 + b.h as f32 / 2.0)))
             .collect();
-        let mut near_now = HashSet::new();
+        let mut near_now = HashSet::default();
         for (player, at) in keeps {
             if near_now.contains(&player) {
                 continue;

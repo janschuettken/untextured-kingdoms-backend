@@ -6,7 +6,7 @@
 //! Werkstätten kommen nach innen, Holzfäller, Steinbruch und Obstplantage nach außen.
 //! Zwischen Gebäuden bleibt immer ein Feld Weg.
 
-use std::collections::HashSet;
+use crate::fast::HashSet;
 
 use protocol::{BuildingKind, BuildingState, CastleLayout, ResourceKind};
 
@@ -660,7 +660,7 @@ impl Field {
     /// Gelände). Größtes Stück zuerst.
     fn gates(&self, world: &World, line: &[(i64, i64)], outside: &HashSet<(i64, i64)>, d: u16) -> Vec<GateSpot> {
         let on: HashSet<(i64, i64)> = line.iter().copied().collect();
-        let mut seen: HashSet<(i64, i64)> = HashSet::new();
+        let mut seen: HashSet<(i64, i64)> = HashSet::default();
         let mut segments: Vec<Vec<(i64, i64)>> = Vec::new();
         for &t in line {
             if !seen.insert(t) {

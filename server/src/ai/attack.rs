@@ -142,7 +142,7 @@ fn breach_target(world: &World, me: u32, target: u32, group: &[&Unit]) -> Option
     let n = group.len() as f32;
     let mid = group.iter().fold((0.0, 0.0), |a, u| (a.0 + u.pos.0 / n, a.1 + u.pos.1 / n));
     let start = (mid.0 as i32, mid.1 as i32);
-    let gates: std::collections::HashSet<(i32, i32)> = world
+    let gates: crate::fast::HashSet<(i32, i32)> = world
         .buildings
         .iter()
         .filter(|b| crate::world::is_gate(b.kind) && !world.allied(me, b.owner))
@@ -230,7 +230,7 @@ pub fn choose_target(world: &World, me: u32, from: (f32, f32), prefer: Option<u3
     targets.sort_by(|a, b| (Some(b.0) == prefer).cmp(&(Some(a.0) == prefer)).then(a.1.total_cmp(&b.1)).then(a.2.total_cmp(&b.2)));
     let start = (from.0 as i32, from.1 as i32);
     // Feindliche Tore gelten beim Bewegen als zu: die Welle läuft bis vor das erste Tor.
-    let gates: std::collections::HashSet<(i32, i32)> = world
+    let gates: crate::fast::HashSet<(i32, i32)> = world
         .buildings
         .iter()
         .filter(|b| crate::world::is_gate(b.kind) && !world.allied(me, b.owner))
