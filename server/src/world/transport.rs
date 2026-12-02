@@ -22,7 +22,7 @@
 //!
 //! Bauen bezahlt man vorerst weiter direkt aus dem Vorrat.
 
-use std::collections::{HashMap, HashSet};
+use crate::fast::{HashMap, HashSet};
 
 use protocol::{BuildingKind, BuildingState, BuildingStatus, Good, GoodAmount, UnitKind};
 
@@ -226,6 +226,12 @@ impl World {
             .filter_map(|id| index.get(id).map(|&i| self.buildings[i].owner))
             .chain(self.dirty_stocks.iter().copied())
             .collect();
+        // Auftragsbrett: Ob es für einen Träger (nicht Karren) überhaupt einen Auftrag gibt,
+        // hängt nur von Besitzer und Schuppen ab, nicht von seinem Standort (der entscheidet nur,
+        // welcher am nächsten ist). Fand einer nichts, brauchen die übrigen freien Träger desselben
+        // Schuppens nicht erneut alle Betriebe durchzugehen, bis sich etwas ändert (ein Auftrag
+        // beginnt oder eine Ladung kommt an).
+        let mut nothing: Vec<(u32, Option<u32>)> = Vec::new();
         for k in 0..self.units.len() {
             if !self.units[k].is_transport() {
                 continue;
@@ -233,6 +239,7 @@ impl World {
             match self.units[k].job {
                 Some(job) => {
                     if self.units[k].path.is_empty() {
+                        nothing.clear();
                         self.arrive(k, job, &index);
                     }
                 }
@@ -249,8 +256,18 @@ impl World {
                     }
                     u.cooldown = IDLE_WAIT;
                     // Ohne Wohnung wird nicht gearbeitet.
-                    let job = if self.idle_units.contains(&u.id) { None } else { self.find_job(k, &reserved, &index) };
+                    let board = (u.kind != UnitKind::Cart).then_some((u.owner, u.home));
+                    let job = if self.idle_units.contains(&u.id) || board.is_some_and(|b| nothing.contains(&b)) {
+                        None
+                    } else {
+                        let job = self.find_job(k, &reserved, &index);
+                        if let (None, Some(b)) = (&job, board) {
+                            nothing.push(b);
+                        }
+                        job
+                    };
                     if let Some(job) = job {
+                        nothing.clear();
                         reserved.add(self.units[k].owner, &job);
                         self.start(k, job, &index);
                     } else if !walking {
@@ -326,7 +343,7 @@ impl World {
     /// Wie lange wartet jeder Betrieb schon auf Träger (Abholen oder Beliefern)?
     /// Die Uhr läuft, solange er etwas braucht, und beginnt neu, sobald ein Auftrag für ihn startet.
     fn count_transport_wait(&mut self, dt: f32) {
-        let mut waiting = HashMap::new();
+        let mut waiting = HashMap::default();
         for b in &self.buildings {
             let Some(inv) = self.inventories.get(&b.id) else { continue };
             let inputs: &[GoodAmount] = b.settings.recipe.as_ref().and_then(|r| self.economy.recipe(r)).map_or(&[], |r| &r.inputs);
@@ -431,8 +448,6 @@ impl World {
             .map(|(_, id, need, stalled)| (id, need, stalled))
     }
 
-    /// Hersteller, bei dem der Weg Träger → Hersteller → Betrieb `b` am kürzesten ist und der
-    /// `good` fertig hat (noch nicht vorgemerkt): (Id, Weglänge, Menge).
     /// Mögliche Hersteller für `direct_source`: einmal je Auftragssuche statt für jeden Betrieb
     /// und jede Ware alle Gebäude der Karte.
     fn direct_sources(&self, owner: u32, area: Option<((f32, f32), f32)>) -> Vec<&BuildingState> {
@@ -442,13 +457,12 @@ impl World {
             .collect()
     }
 
-    /// `sources`: mögliche Hersteller (eigene Betriebe im Umkreis, die nicht selbst tragen und
-    /// kein Lager sind, in der Reihenfolge von `buildings`; siehe `direct_sources`).
-    fn direct_source(&self, sources: &[&BuildingState], from: (f32, f32), b: &BuildingState, good: Good, reserved: &Reserved) -> Option<(u32, f32, u32)> {
+    /// Hersteller aus `sources` (siehe `direct_sources`), die `good` fertig haben (nicht als
+    /// Eingang, noch nicht vorgemerkt), mit der freien Menge; Reihenfolge wie `buildings`.
+    fn direct_source<'a>(&self, sources: &[&'a BuildingState], good: Good, reserved: &Reserved) -> Vec<(&'a BuildingState, u32)> {
         sources
             .iter()
-            .filter(|s| s.owner == b.owner && s.id != b.id)
-            .filter_map(|s| {
+            .filter_map(|&s| {
                 let inv = self.inventories.get(&s.id)?;
                 let is_input = s
                     .settings
@@ -460,8 +474,17 @@ impl World {
                     return None;
                 }
                 let free = inv.amount(good).saturating_sub(Reserved::get(&reserved.pickup, (s.id, good)));
-                (free > 0).then(|| (s.id, dist_to(s, from) + dist_to(b, center(s)), free))
+                (free > 0).then_some((s, free))
             })
+            .collect()
+    }
+
+    /// Hersteller (aus `direct_source`), bei dem der Weg Einheit → Hersteller → Betrieb `b`
+    /// am kürzesten ist: (Id, Weglänge, freie Menge).
+    fn nearest_source(have: &[(&BuildingState, u32)], from: (f32, f32), b: &BuildingState) -> Option<(u32, f32, u32)> {
+        have.iter()
+            .filter(|s| s.0.id != b.id)
+            .map(|&(s, free)| (s.id, dist_to(s, from) + dist_to(b, center(s)), free))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
@@ -543,6 +566,8 @@ impl World {
         // durchzugehen), und je Ware, ob eins sie nimmt (wie `nearest_hub(..).is_some()`).
         let hubs: Vec<&BuildingState> = self.buildings.iter().filter(|h| h.owner == owner && self.is_hub(h)).collect();
         let sources = self.direct_sources(owner, area);
+        // Je Ware die Hersteller, die sie gerade frei haben (die Suche fragt das für jeden Betrieb).
+        let mut by_good: Vec<(Good, Vec<(&BuildingState, u32)>)> = Vec::new();
         let mut hub_takes: Vec<(Good, bool)> = Vec::new();
         let mut takes = |g: Good| match hub_takes.iter().find(|t| t.0 == g) {
             Some(t) => t.1,
@@ -570,7 +595,7 @@ impl World {
             }
         };
         // Für Sammelfahrten: gleiche Betriebe mit derselben Ware.
-        let mut groups: Groups = HashMap::new();
+        let mut groups: Groups = HashMap::default();
         for b in self.buildings.iter().filter(|b| b.owner == owner && !military) {
             let Some(inv) = self.inventories.get(&b.id) else { continue };
             if !within(area, b) {
@@ -641,7 +666,14 @@ impl World {
                     }
                 }
                 // Oder direkt vom Hersteller, der die Ware fertig hat, wenn der Weg nicht länger ist.
-                if let Some((src, via, free)) = self.direct_source(&sources, u.pos, b, i.good, reserved) {
+                let have = match by_good.iter().position(|g| g.0 == i.good) {
+                    Some(n) => n,
+                    None => {
+                        by_good.push((i.good, self.direct_source(&sources, i.good, reserved)));
+                        by_good.len() - 1
+                    }
+                };
+                if let Some((src, via, free)) = Self::nearest_source(&by_good[have].1, u.pos, b) {
                     let amount = need.min(free);
                     if amount >= min_load && choice.as_ref().is_none_or(|(d, _)| via <= *d) {
                         let kind = JobKind::Direct { from: src, to: b.id };
@@ -1308,7 +1340,7 @@ mod tests {
         let near = w.place_building(1, BuildingKind::Sawmill, 10, 2).unwrap().id;
         let far = w.place_building(1, BuildingKind::Sawmill, 70, 2).unwrap().id;
         let k = w.units.iter().position(|u| u.kind == UnitKind::Carrier).unwrap();
-        let index: std::collections::HashMap<u32, usize> = w.buildings.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
+        let index: crate::fast::HashMap<u32, usize> = w.buildings.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
         let target = |w: &World| match w.find_job(k, &super::Reserved::default(), &index).map(|j| j.kind) {
             Some(super::JobKind::Supply { to } | super::JobKind::Direct { to, .. } | super::JobKind::Pickup { from: to }) => to,
             Some(super::JobKind::Ammo { .. } | super::JobKind::Restock { .. } | super::JobKind::Relocate { .. }) | None => 0,
@@ -1504,7 +1536,7 @@ mod tests {
         w.inventories.get_mut(&saw).unwrap().add(Good::Boards, 2);
         // Ein Träger hat die Bretter schon zum Abholen (Richtung Lager) aufgeladen.
         let k = w.units.iter().position(|u| u.kind == UnitKind::Carrier).unwrap();
-        let index: std::collections::HashMap<u32, usize> = w.buildings.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
+        let index: crate::fast::HashMap<u32, usize> = w.buildings.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
         let door = w.door(w.buildings.iter().find(|b| b.id == saw).unwrap(), (0.0, 0.0)).unwrap();
         w.units[k].pos = door;
         let job = super::Job { kind: super::JobKind::Pickup { from: saw }, good: Good::Boards, amount: 2, stage: super::Stage::Load(saw), rest: super::NO_REST };

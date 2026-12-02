@@ -5,7 +5,7 @@
 //! Beim Laden muss dieselbe Karte laufen; es gelten die aktuellen
 //! Wirtschaftsdaten.
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 
 use protocol::{BuildingState, PeopleState, ResourceKind};
 use serde::{Deserialize, Serialize};
@@ -79,7 +79,7 @@ impl World {
             inventories: self.inventories.clone(),
             work: self.work.clone(),
             people: self.people.clone(),
-            meal_timer: HashMap::new(),
+            meal_timer: HashMap::default(),
             hub_goods: self.hub_goods.clone(),
             next_unit_id: self.next_unit_id,
             next_building_id: self.next_building_id,

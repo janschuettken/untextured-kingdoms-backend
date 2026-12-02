@@ -30,7 +30,7 @@
 //! `army.melee_max_levels` Stufen Unterschied. Fernkämpfer reichen je Stufe, die sie höher
 //! stehen als ihr Ziel, `army.height_range_percent` weiter. Gleiche Höhe = kein Bonus.
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 
 use protocol::{AttackTarget, BuildingKind, ServerMsg, Shot, UnitKind};
 
@@ -354,7 +354,7 @@ impl World {
         let mut ordered = Vec::new();
         let mut grid = UnitGrid::new(self.map.width, self.map.height, CELL, self.units.len());
         let mut teams: Vec<TeamKey> = Vec::new();
-        let mut index: HashMap<u32, usize> = HashMap::with_capacity(self.units.len());
+        let mut index: HashMap<u32, usize> = HashMap::with_capacity_and_hasher(self.units.len(), Default::default());
         for (k, u) in self.units.iter_mut().enumerate() {
             index.insert(u.id, k);
             let Some(def) = self.economy.unit(u.kind) else { continue };
@@ -690,7 +690,7 @@ impl World {
         if landed.is_empty() {
             return;
         }
-        let mut killed_by: HashMap<usize, u32> = HashMap::new();
+        let mut killed_by: HashMap<usize, u32> = HashMap::default();
         for (j, attack, by, horse) in landed {
             let victim = self.units[j].owner;
             self.timeline_units_attacked(victim, by);

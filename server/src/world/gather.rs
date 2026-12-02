@@ -5,7 +5,7 @@
 //! gibt, die sie abholen, und Platz ist. Sonst trägt er sie selbst ins nächste
 //! Lager und baut in der Zeit nichts ab.
 
-use std::collections::{HashMap, HashSet};
+use crate::fast::{HashMap, HashSet};
 
 use protocol::{BuildingStatus, UnitKind};
 
@@ -32,8 +32,8 @@ const RETRY: f32 = 2.0;
 impl World {
     pub(super) fn step_gather(&mut self, dt: f32) {
         let index: HashMap<u32, usize> = self.buildings.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
-        let mut busy: HashMap<u32, BuildingStatus> = HashMap::new();
-        let mut present: HashSet<u32> = HashSet::new();
+        let mut busy: HashMap<u32, BuildingStatus> = HashMap::default();
+        let mut present: HashSet<u32> = HashSet::default();
         for k in 0..self.units.len() {
             if self.units[k].kind != UnitKind::Worker {
                 continue;

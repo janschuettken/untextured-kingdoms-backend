@@ -22,7 +22,7 @@ mod plans;
 mod profile;
 mod siege;
 
-use std::collections::{HashMap, HashSet};
+use crate::fast::{HashMap, HashSet};
 
 use protocol::{AiLevel, BuildingCategory, BuildingKind, ClientMsg, Good, GoodAmount, StockState, Text, UnitKind};
 use tracing::debug;
@@ -113,7 +113,7 @@ pub struct Computer {
     /// Was der Mauer gerade fehlt (zum Zukaufen).
     wall_need: Vec<GoodAmount>,
     /// Waren, die in dieser Überlegung gefehlt haben.
-    short_now: std::collections::HashSet<Good>,
+    short_now: crate::fast::HashSet<Good>,
     /// Seit wann eine Ware fehlt.
     short_since: HashMap<Good, f32>,
     /// Ausgebaute Produktion: so viele Betriebe dieser Art will er (über die Bauliste hinaus).
@@ -176,8 +176,8 @@ impl Computer {
             seat,
             profile,
             clock: 0.0,
-            skip_until: HashMap::new(),
-            gate_skip: HashMap::new(),
+            skip_until: HashMap::default(),
+            gate_skip: HashMap::default(),
             next_unit: 0,
             road_target: 0,
             campaign: None,
@@ -189,15 +189,15 @@ impl Computer {
             next_seal: 0.0,
             short_now: Default::default(),
             wall_need: Vec::new(),
-            short_since: HashMap::new(),
-            extra: HashMap::new(),
-            tower_skip: HashMap::new(),
-            moat_skip: HashMap::new(),
+            short_since: HashMap::default(),
+            extra: HashMap::default(),
+            tower_skip: HashMap::default(),
+            moat_skip: HashMap::default(),
             closed: false,
             ring_busy: false,
             next_closed_check: 0.0,
-            post_sent: HashMap::new(),
-            post_skip: HashMap::new(),
+            post_sent: HashMap::default(),
+            post_skip: HashMap::default(),
             siege_wanted: false,
             next_siege_check: 0.0,
             siege_try: 0,
@@ -208,9 +208,9 @@ impl Computer {
             grow_army: 0,
             failures: 0,
             fail_army: 0,
-            failed_power: HashMap::new(),
+            failed_power: HashMap::default(),
             next_relocate: 60.0,
-            relocate_skip: HashMap::new(),
+            relocate_skip: HashMap::default(),
             next_bridge: 0.0,
             bridges: 0,
         }
@@ -1262,7 +1262,7 @@ impl Computer {
             cmds.extend(attack::bombard(world, p, target, &engines));
             // Wer unterwegs hängen geblieben ist (weit vom Ziel, steht, ohne Angriff), läuft weiter.
             if c.arrived.is_none() {
-                let ordered: std::collections::HashSet<u32> = cmds
+                let ordered: crate::fast::HashSet<u32> = cmds
                     .iter()
                     .filter_map(|m| match m {
                         ClientMsg::Attack { unit_ids, .. } => Some(unit_ids.clone()),
@@ -1347,7 +1347,7 @@ impl Computer {
         self.weak_since = None;
         debug!("Computer {p}: greift Spieler {target} an ({} Soldaten, {power:.0} + {allies:.0} gegen {enemy:.0})", wave.len());
         // Bediente, fahrbare Belagerungsgeräte ziehen mit (ihre Bedienung fährt mit).
-        let crews = world.units.iter().filter_map(|u| u.crew_of()).fold(HashMap::<u32, u32>::new(), |mut m, d| {
+        let crews = world.units.iter().filter_map(|u| u.crew_of()).fold(HashMap::<u32, u32>::default(), |mut m, d| {
             *m.entry(d).or_default() += 1;
             m
         });
@@ -1758,7 +1758,7 @@ fn moat_tiles(world: &World, layout: &Layout) -> Vec<(i64, i64)> {
                 (ax <= 1 && ay <= d) || (ay <= 1 && ax <= d)
             })
     };
-    let mut seen = HashSet::new();
+    let mut seen = HashSet::default();
     let mut out = Vec::new();
     for &(rx, ry) in layout.ring_tiles().iter() {
         for dy in -d..=d {

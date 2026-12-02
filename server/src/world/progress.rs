@@ -4,7 +4,7 @@
 //! Client rechnet selbst weiter. Neu geschickt wird nur, wenn die Rechnung des
 //! Clients merklich danebenläge (neuer Durchlauf, Pause, Hunger, voll …).
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 
 use protocol::{BuildingStatus, UnitKind};
 
@@ -16,7 +16,7 @@ const TOLERANCE: f32 = 0.03;
 impl World {
     pub(super) fn step_progress(&mut self, dt: f32) {
         // Abbaubetriebe: der am weitesten fortgeschrittene Arbeiter am Feld.
-        let mut gathering: HashMap<u32, (f32, f32)> = HashMap::new();
+        let mut gathering: HashMap<u32, (f32, f32)> = HashMap::default();
         for (k, u) in self.units.iter().enumerate() {
             let (UnitKind::Worker, Some(home), Some(Gather::Working { left, .. })) = (u.kind, u.home, u.gather) else { continue };
             let Some(b) = self.buildings.iter().find(|b| b.id == home) else { continue };

@@ -7,7 +7,8 @@
 //! `balance_hubs` nach jedem Takt aus: Neues kommt ins erste passende Lager,
 //! Verbrauchtes geht vom größten Bestand ab.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
+use crate::fast::HashMap;
 
 use protocol::{BuildingKind, Good, GoodAmount};
 

@@ -8,7 +8,8 @@
 //! Hinauf und hinunter geht es nur über die Treppe eines ausgebauten Tores: vom
 //! Feld vor oder hinter dem Durchgang auf die Tormitte oben.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
+use crate::fast::{HashMap, HashSet};
 
 use protocol::{BuildingKind, BuildingState, GateMode};
 
@@ -167,7 +168,7 @@ impl World {
 
     /// Felder, auf denen Einheiten dieses Spielers oben laufen können (auch bei Verbündeten).
     fn walk_tiles(&self, owner: u32) -> HashSet<usize> {
-        let mut set = HashSet::new();
+        let mut set = HashSet::default();
         for b in self.buildings.iter().filter(|b| self.climbable(b, owner)) {
             let Some(def) = self.economy.building(b.kind) else { continue };
             if !def.at(b.level).walkway {
@@ -234,7 +235,7 @@ impl World {
         let w = self.map.width as i64;
         let h = self.map.height as i64;
         let step = self.economy.def.movement.walkway_step_levels;
-        let mut came = HashMap::new();
+        let mut came = HashMap::default();
         if !tiles.contains(&from) {
             return came;
         }

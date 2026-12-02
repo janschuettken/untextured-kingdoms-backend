@@ -2331,7 +2331,7 @@
           ],
           "road_speed_percent": 0,
           "hub_capacity": 0,
-          "fire_risk": 0,
+          "fire_risk": 0.3,
           "storage_inputs": 0,
           "storage_outputs": 0
         }

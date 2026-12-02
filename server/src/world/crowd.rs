@@ -8,7 +8,7 @@
 //! am Boden nur über erlaubte Schritte (kein Wald, kein Wasser, keine Klippe),
 //! oben nur auf dem Wehrgang desselben Bauwerks (nicht auf Turmplattformen).
 
-use std::collections::HashMap;
+use crate::fast::HashMap;
 
 use super::{Unit, World};
 
@@ -42,7 +42,7 @@ impl World {
         }
         let cell_size = gap * MOUNTED_SIZE;
         let key = |p: (f32, f32), wall: bool| ((p.0 / cell_size).floor() as i32, (p.1 / cell_size).floor() as i32, wall);
-        let mut grid: HashMap<(i32, i32, bool), Vec<usize>> = HashMap::new();
+        let mut grid: HashMap<(i32, i32, bool), Vec<usize>> = HashMap::default();
         let mut any_still = false;
         for (k, u) in self.units.iter().enumerate() {
             if u.crowds() {
