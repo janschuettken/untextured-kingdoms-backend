@@ -1452,4 +1452,57 @@ mod tests {
         let back = sheltered_damage(Some((UnitKind::Mantlet, (50.0, 30.5))), 30.0);
         assert!(back * 10 > open * 7, "Schild hinten: keine Deckung ({back} von {open})");
     }
+    /// Bogenschütze oben auf der eigenen Mauer, Gegner davor, Waffenkammer weit weg.
+    fn wall_archer_world() -> World {
+        let mut w = archer_world();
+        w.units.retain(|u| u.id != 9300 && u.id != 9301);
+        for x in 30..56 {
+            w.place_building_rotated(1, BuildingKind::Wall, x, 30, 0, 2).unwrap();
+        }
+        let mut a = Unit::new(9300, 1, UnitKind::Archer, (40.5, 30.5));
+        a.on_wall = true;
+        w.units.push(a);
+        w.units.push(Unit::new(9301, 2, UnitKind::Spearman, (40.5, 37.5)));
+        w
+    }
+
+    #[test]
+    fn traeger_bringen_pfeile_auf_die_mauer() {
+        let mut w = wall_archer_world();
+        assert_eq!(archer_duel(&mut w, 8.0), 3, "Köcher leer");
+        let store = w.place_building_rotated(1, BuildingKind::Armory, 30, 10, 0, 1).unwrap().id;
+        w.admin_give(1, &[GoodAmount { good: Good::Arrows, amount: 50 }], 0);
+        run(&mut w, 1.0);
+        assert!(w.hub_amount(store, Good::Arrows) > 0, "Pfeile liegen in der Waffenkammer");
+        assert_eq!(archer_duel(&mut w, 20.0), 0, "Waffenkammer zu weit weg, niemand bringt etwas");
+        // Schuppen Stufe 1: nur Träger, kein Karren.
+        w.place_building_rotated(1, BuildingKind::CartShed, 40, 10, 0, 1).unwrap();
+        run(&mut w, 0.1);
+        assert!(w.units.iter().any(|u| u.owner == 1 && u.kind == UnitKind::Carrier));
+        assert!(!w.units.iter().any(|u| u.owner == 1 && u.kind == UnitKind::Cart));
+        let before = w.stocks[&1].amount(Good::Arrows);
+        assert!(archer_duel(&mut w, 120.0) > 0, "Träger bringen Pfeile hinauf, er schießt wieder");
+        assert!(w.stocks[&1].amount(Good::Arrows) < before, "Pfeile kamen aus dem Vorrat");
+        assert!(w.units.iter().find(|u| u.id == 9300).unwrap().on_wall, "bleibt dabei oben");
+        // Auf einem Turm in der Mauer genauso.
+        let t = w.place_building_rotated(1, BuildingKind::Tower, 50, 29, 0, 1).unwrap();
+        let top = (t.x as f32 + t.w as f32 / 2.0, t.y as f32 + t.h as f32 / 2.0);
+        let a = w.units.iter_mut().find(|u| u.id == 9300).unwrap();
+        (a.pos, a.shots_fired) = (top, 3);
+        w.units.iter_mut().find(|u| u.id == 9301).unwrap().pos = (top.0, top.1 + 7.0);
+        assert!(archer_duel(&mut w, 120.0) > 0, "auch auf dem Turm kommt Nachschub");
+    }
+
+    #[test]
+    fn traeger_beliefern_keine_schuetzen_im_feld() {
+        let mut w = archer_world();
+        w.units.iter_mut().find(|u| u.id == 9300).unwrap().pos = (40.5, 40.5);
+        w.units.iter_mut().find(|u| u.id == 9301).unwrap().pos = (40.5, 47.5);
+        assert_eq!(archer_duel(&mut w, 8.0), 3);
+        w.place_building_rotated(1, BuildingKind::Armory, 30, 10, 0, 1).unwrap();
+        w.admin_give(1, &[GoodAmount { good: Good::Arrows, amount: 50 }], 0);
+        w.place_building_rotated(1, BuildingKind::CartShed, 40, 10, 0, 1).unwrap();
+        assert_eq!(archer_duel(&mut w, 60.0), 0, "im Feld nur Karren");
+    }
+
 }
