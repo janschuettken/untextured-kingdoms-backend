@@ -2,6 +2,12 @@
 import type { Good } from "./Good";
 
 /**
- * Preis einer Ware am Markt: so viel zahlt man beim Kauf, so viel bekommt man beim Verkauf.
+ * Preis einer Ware am Markt: so viel zahlt man beim Kauf, so viel bekommt man beim Verkauf,
+ * jeweils für `per` Stück (z. B. Pfeile: 3 Taler je 10 Stück). Bruchteile von Talern
+ * werden beim Kauf aufgerundet, beim Verkauf abgerundet.
  */
-export type Price = { good: Good, buy: number, sell: number, };
+export type Price = { good: Good, buy: number, sell: number, 
+/**
+ * Stückzahl, für die `buy`/`sell` gelten (fehlt = 1).
+ */
+per: number, };

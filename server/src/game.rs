@@ -952,6 +952,7 @@ async fn handle_msg(
         | ClientMsg::Stop { .. }
         | ClientMsg::ReleaseCrew { .. }
         | ClientMsg::Dock { .. }
+        | ClientMsg::BuildSite { .. }
         | ClientMsg::RepairBuilding { .. }
         | ClientMsg::Trade { .. }
         | ClientMsg::SetAutoTrade { .. }
@@ -1051,6 +1052,9 @@ pub fn apply_command(
         }
         ClientMsg::ReleaseCrew { unit_ids } => {
             world.release_crew(player_id, &unit_ids);
+        }
+        ClientMsg::BuildSite { unit_ids, building_id } => {
+            world.order_build_site(player_id, &unit_ids, building_id)?;
         }
         ClientMsg::PlaceBuilding {
             kind,

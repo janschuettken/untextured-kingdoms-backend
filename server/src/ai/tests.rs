@@ -635,9 +635,32 @@ fn baut_eine_bruecke_zum_feind_ueber_den_fluss() {
     let cmd = ai.plan_bridge(&world, &stock, &[], (from.0 as f32 + 0.5, from.1 as f32 + 0.5), door).expect("keine Brücke geplant");
     assert!(matches!(cmd, ClientMsg::PlaceBridge { w: 4, h: 1, .. }), "{cmd:?}");
     apply_command(&mut world, &ticks, 1, cmd).expect("Brücke abgelehnt");
+    assert!(!reaches(&world), "erst eine Baustelle");
+    let site = world.buildings.iter().find(|b| b.owner == 1 && b.kind == BuildingKind::Bridge).map(|b| b.id).expect("Baustelle");
+    world.finish_bridge(site);
     assert!(reaches(&world), "auch mit Brücke kein Weg");
     // Gleich danach keine zweite.
     assert!(ai.plan_bridge(&world, &world.stock_state(1), &[], (from.0 as f32, from.1 as f32), door).is_none());
+}
+
+/// Eine eigene Brückenbaustelle: erst eine Belagerungswerkstatt, dann Baumeister hinschicken.
+#[test]
+fn schickt_baumeister_zur_brueckenbaustelle() {
+    let mut world = flat_world(140, 70, &[(25, 35), (115, 35)], |x, _| (66..70).contains(&x), |_, _| false);
+    world.give_everything_for_tests(1);
+    let (ticks, _) = tokio::sync::broadcast::channel(64);
+    apply_command(&mut world, &ticks, 1, ClientMsg::PlaceBridge { x: 66, y: 35, w: 4, h: 1 }).expect("Brücke passt");
+    let site = world.buildings.iter().find(|b| b.kind == BuildingKind::Bridge).map(|b| b.id).unwrap();
+    let mut ai = Computer::with_level(1, AiLevel::Hard, &world.economy);
+    let mut cmds = Vec::new();
+    ai.bridge_builders(&world, &world.stock_state(1), &mut cmds);
+    assert_eq!(ai.extra.get(&BuildingKind::SiegeWorkshop), Some(&1), "will eine Werkstatt");
+    world.place_building(1, BuildingKind::SiegeWorkshop, 40, 20).expect("Werkstatt passt");
+    world.units.push(crate::world::Unit::new(70_000, 1, protocol::UnitKind::Builder, (45.5, 30.5)));
+    let mut cmds = Vec::new();
+    ai.bridge_builders(&world, &world.stock_state(1), &mut cmds);
+    assert!(cmds.iter().any(|c| matches!(c, ClientMsg::BuildSite { building_id, unit_ids } if *building_id == site && unit_ids.contains(&70_000))), "{cmds:?}");
+    assert!(cmds.iter().any(|c| matches!(c, ClientMsg::TrainUnits { kind: protocol::UnitKind::Builder, .. })), "bildet einen zweiten aus: {cmds:?}");
 }
 
 /// Ist der Wald um einen Holzfäller abgeholzt, zieht er zum nächsten Wald.

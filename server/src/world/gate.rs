@@ -27,7 +27,7 @@ fn center(t: (i64, i64)) -> (f32, f32) {
 
 /// Tor oder Torhaus: hat einen Durchgang, der auf- und zugeht.
 pub fn is_gate(kind: BuildingKind) -> bool {
-    matches!(kind, BuildingKind::Gate | BuildingKind::Gatehouse)
+    matches!(kind, BuildingKind::Gate | BuildingKind::Gatehouse | BuildingKind::Drawbridge)
 }
 
 /// Mittleres Feld eines Gebäudes (beim Tor der Durchgang).

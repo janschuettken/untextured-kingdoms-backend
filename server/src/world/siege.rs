@@ -205,17 +205,46 @@ impl World {
             self.replan_all();
             b.id
         };
+        self.dispatch_builders(player, &builders, id, backpack);
+        let b = self.buildings.iter().find(|b| b.id == id).cloned().expect("eben gesetzt");
+        Ok(b)
+    }
+
+    /// Baumeister zu einer eigenen Baustelle schicken (Befehl `build_site`), mit vollem Rucksack.
+    pub fn order_build_site(&mut self, player: u32, unit_ids: &[u32], building: u32) -> Result<(), Refusal> {
+        if !self.buildings.iter().any(|b| b.id == building && b.owner == player && b.site.is_some()) {
+            return Err(Text::new("error.no_site"));
+        }
+        let builders: Vec<usize> = (0..self.units.len())
+            .filter(|&k| {
+                let u = &self.units[k];
+                u.owner == player && u.kind == UnitKind::Builder && unit_ids.contains(&u.id)
+            })
+            .collect();
+        if builders.is_empty() {
+            return Err(Text::new("error.no_builders"));
+        }
+        for &k in &builders {
+            self.units[k].crew_of = None;
+            self.units[k].fetch = None;
+        }
+        self.dispatch_builders(player, &builders, building, true);
+        Ok(())
+    }
+
+    /// Rucksäcke füllen (`backpack`) und die Baumeister rund um die Baustelle verteilen.
+    fn dispatch_builders(&mut self, player: u32, builders: &[usize], id: u32, backpack: bool) {
         // Rucksack: jeder Baumeister nimmt, was noch fehlt (eine Ware je Baumeister).
         if backpack {
             let per = self.economy.def.army.builder_backpack;
             let mut planned: Vec<GoodAmount> = Vec::new();
-            let site = self.buildings.iter().find(|b| b.id == id).and_then(|b| b.site.clone()).expect("eben gesetzt");
-            for &k in &builders {
+            let Some(site) = self.buildings.iter().find(|b| b.id == id).and_then(|b| b.site.clone()) else { return };
+            for &k in builders {
                 if self.units[k].carrying.is_some() || per == 0 {
                     continue;
                 }
                 let Some(stock) = self.stocks.get_mut(&player) else { break };
-                let pick = site.needed.iter().map(|g| (g.good, g.amount.saturating_sub(amount(&planned, g.good)).min(stock.amount(g.good)))).find(|&(_, n)| n > 0);
+                let pick = site.needed.iter().map(|g| (g.good, site.missing(g.good).saturating_sub(amount(&planned, g.good)).min(stock.amount(g.good)))).filter(|&(_, n)| n > 0).max_by_key(|&(_, n)| n);
                 let Some((good, n)) = pick else { break };
                 let n = n.min(per);
                 stock.take_all(&[GoodAmount { good, amount: n }]);
@@ -225,7 +254,7 @@ impl World {
             }
         }
         // Hingehen: jeder auf ein eigenes freies Feld am Rand.
-        let b = self.buildings.iter().find(|b| b.id == id).cloned().expect("eben gesetzt");
+        let Some(b) = self.buildings.iter().find(|b| b.id == id).cloned() else { return };
         let spots = self.ring_spots(&b);
         for (i, &k) in builders.iter().enumerate() {
             let uid = self.units[k].id;
@@ -243,7 +272,6 @@ impl World {
                 self.order_move(player, &[uid], spot);
             }
         }
-        Ok(b)
     }
 
     /// Freie Felder rund um ein Gebäude (Mitten).
@@ -400,12 +428,101 @@ impl World {
             let ids: Vec<u32> = near.iter().map(|&k| self.units[k].id).collect();
             self.finish_site(id, &ids);
         }
+        if report {
+            self.builder_fetch();
+        }
+    }
+
+    /// Baumeister mit leeren Händen an einer Baustelle, der noch Baustoffe fehlen, holen sie
+    /// selbst aus dem nächsten Lager, in dem sie liegen (ein Rucksack je Gang), und kommen zurück.
+    fn builder_fetch(&mut self) {
+        let per = self.economy.def.army.builder_backpack;
+        if per == 0 {
+            return;
+        }
+        // Unterwegs: am Lager angekommen einpacken und zurück zur Baustelle.
+        for k in 0..self.units.len() {
+            let Some((site_id, hub)) = self.units[k].fetch else { continue };
+            if !self.units[k].path.is_empty() {
+                continue;
+            }
+            self.units[k].fetch = None;
+            let owner = self.units[k].owner;
+            let Some(site) = self.buildings.iter().find(|b| b.id == site_id).and_then(|b| b.site.clone()) else { continue };
+            let back = [k];
+            let Some(hb) = self.buildings.iter().find(|b| b.id == hub).cloned() else {
+                self.dispatch_builders(owner, &back, site_id, false);
+                continue;
+            };
+            if !self.at_door(&hb, self.units[k].pos) || self.units[k].carrying.is_some() {
+                self.dispatch_builders(owner, &back, site_id, false);
+                continue;
+            }
+            // Der Bergfried ohne Lager: die Startwaren liegen „virtuell“ dort.
+            let real = self.economy.building(hb.kind).is_some_and(|d| d.hub);
+            let here = |w: &World, g: protocol::Good| if real { w.hub_amount(hub, g) } else { u32::MAX };
+            let have = |w: &World, g: protocol::Good| w.stocks.get(&owner).map_or(0, |s| s.amount(g)).min(here(w, g));
+            let pick = site.needed.iter().map(|g| g.good).filter(|&g| site.missing(g) > 0 && have(self, g) > 0).max_by_key(|&g| site.missing(g));
+            let Some(good) = pick else {
+                self.dispatch_builders(owner, &back, site_id, false);
+                continue;
+            };
+            let n = per.min(site.missing(good)).min(have(self, good));
+            if let Some(stock) = self.stocks.get_mut(&owner) {
+                stock.take_all(&[GoodAmount { good, amount: n }]);
+            }
+            if real {
+                self.hub_take(hub, good, n);
+            }
+            self.dirty_stocks.insert(owner);
+            self.units[k].carrying = Some(GoodAmount { good, amount: n });
+            let builders = [k];
+            self.dispatch_builders(owner, &builders, site_id, false);
+        }
+        // An der Baustelle mit leeren Händen: losgehen, wenn noch etwas fehlt. Wer Karren hat,
+        // lässt die liefern (die fahren Baustellen bevorzugt an), die Baumeister bauen weiter.
+        let carts: std::collections::HashSet<u32> = self.units.iter().filter(|u| u.kind == UnitKind::Cart).map(|u| u.owner).collect();
+        let sites: Vec<BuildingState> = self.buildings.iter().filter(|b| b.site.is_some() && !carts.contains(&b.owner)).cloned().collect();
+        for b in sites {
+            let site = b.site.as_ref().expect("gefiltert");
+            for g in &site.needed {
+                let underway = self.units.iter().filter(|u| u.fetch.is_some_and(|f| f.0 == b.id)).count() as u32 * per;
+                let carried: u32 = self.units.iter().filter(|u| u.owner == b.owner && u.kind == UnitKind::Builder).filter_map(|u| u.carrying).filter(|c| c.good == g.good).map(|c| c.amount).sum();
+                if site.missing(g.good) <= underway + carried {
+                    continue;
+                }
+                let idle = (0..self.units.len()).find(|&k| {
+                    let u = &self.units[k];
+                    u.owner == b.owner && u.kind == UnitKind::Builder && u.path.is_empty() && u.down <= 0.0 && u.crew_of.is_none() && u.fetch.is_none() && u.carrying.is_none() && dist_to(&b, u.pos) <= SITE_REACH
+                });
+                let Some(k) = idle else { break };
+                if self.stocks.get(&b.owner).is_none_or(|s| s.amount(g.good) == 0) {
+                    continue;
+                }
+                let hub = match self.nearest_hub_having(b.owner, self.units[k].pos, g.good) {
+                    Some(h) if self.hub_amount(h, g.good) > 0 => h,
+                    Some(_) => continue,
+                    // Noch kein Lager: die Startwaren holt man am Bergfried.
+                    None => match self.buildings.iter().find(|o| o.owner == b.owner && o.kind == BuildingKind::Keep) {
+                        Some(keep) => keep.id,
+                        None => continue,
+                    },
+                };
+                if self.walk_to(k, hub) {
+                    self.units[k].fetch = Some((b.id, hub));
+                }
+            }
+        }
     }
 
     /// Baustelle fertig: das Gerät steht da, die Baumeister daneben bedienen es.
     fn finish_site(&mut self, id: u32, builders: &[u32]) {
         let Some(b) = self.buildings.iter().find(|b| b.id == id).cloned() else { return };
         let Some(site) = b.site.clone() else { return };
+        if b.kind == BuildingKind::Bridge {
+            self.finish_bridge(id);
+            return;
+        }
         let uid = self.next_unit_id;
         self.next_unit_id += 1;
         let mut unit = Unit::new(uid, b.owner, site.unit, center(&b));
@@ -1046,6 +1163,9 @@ mod tests {
         d.seconds = 4.0;
         builder(&mut w, 9001, 1, (40.5, 40.5));
         let site = w.build_siege(1, &[9001], UnitKind::Catapult, (45, 40), true).unwrap().id;
+        // Sonst holt er den Rest selbst aus dem Lager.
+        let rest = w.stocks[&1].amount(Good::Boards);
+        w.stocks.get_mut(&1).unwrap().take_all(&[GoodAmount { good: Good::Boards, amount: rest }]);
         run(&mut w, 20.0);
         let b = w.buildings.iter().find(|b| b.id == site).expect("noch im Bau");
         let s = b.site.as_ref().unwrap();

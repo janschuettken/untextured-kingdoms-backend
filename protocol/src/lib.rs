@@ -108,6 +108,9 @@ pub enum ClientMsg {
         #[serde(default)]
         backpack: bool,
     },
+    /// Baumeister gehen zu einer eigenen Baustelle (Brücke oder Gerät) und bauen dort weiter.
+    /// Jeder nimmt gleich `army.builder_backpack` fehlende Baustoffe aus dem Vorrat mit.
+    BuildSite { unit_ids: Vec<u32>, building_id: u32 },
     /// Diese eigenen Belagerungstürme fahren an das Gebäude (feindliche Mauer mit Wehrgang) und docken an.
     Dock { unit_ids: Vec<u32>, building_id: u32 },
     /// Die Bedienung dieser eigenen Belagerungsgeräte steigt ab und steht wieder frei.
@@ -1427,6 +1430,9 @@ pub enum BuildingKind {
     /// in Linien gezogen und sperrt alle Einheiten am Boden. Feinde schütten ihn im
     /// Nahkampf wieder zu (Lebenspunkte = wie tief er noch ist), Pfeile fliegen darüber.
     Moat,
+    /// Zugbrücke: ein Feld Graben mit Brücke, die wie ein Tor auf- und zugeht (Torregeln).
+    /// Ersetzt beim Bauen einen eigenen Burggraben an der Stelle.
+    Drawbridge,
 }
 
 /// Gruppe im Baumenü.
@@ -1584,6 +1590,9 @@ pub struct BuildingDef {
     /// Brücke: höchstens so viele Wasserfelder lang (0 = 15).
     #[serde(default)]
     pub max_span: u32,
+    /// Brücke: so viele Sekunden Arbeit eines Baumeisters je Feld (0 = 10).
+    #[serde(default)]
+    pub build_seconds: f32,
     /// Kein Bauen, Ausbauen oder Reparieren, solange ein Feind (Soldat, König) so nah ist (Felder, 0 = aus).
     #[serde(default = "default_enemy_radius")]
     pub enemy_radius: f32,

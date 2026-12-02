@@ -13,6 +13,8 @@ use crate::world::World;
 
 /// So viele Baumeister hält er.
 const BUILDERS: u32 = 4;
+/// So viele Baumeister hält er mindestens, solange eine eigene Brücke im Bau ist.
+const BRIDGE_BUILDERS: u32 = 2;
 /// So viele Geräte (fertig oder im Bau) hält er.
 const DEVICES: usize = 2;
 /// Alle so viele Sekunden prüft er, ob ein Gegner zu ist (Wegsuche je Gegner).
@@ -20,6 +22,7 @@ const CHECK_SECONDS: f32 = 20.0;
 
 impl Computer {
     pub(super) fn siege_works(&mut self, world: &World, stock: &StockState, layout: &Layout, cmds: &mut Vec<ClientMsg>) {
+        self.bridge_builders(world, stock, cmds);
         if self.profile.attack.is_none() {
             return;
         }
@@ -81,5 +84,35 @@ impl Computer {
         });
         let Some((x, y)) = spot else { return };
         cmds.push(ClientMsg::BuildSiege { unit_ids: free.into_iter().take(3).collect(), kind, x, y, backpack: true });
+    }
+
+    /// Eigene Brückenbaustellen: Belagerungswerkstatt und Baumeister besorgen und hinschicken.
+    pub(super) fn bridge_builders(&mut self, world: &World, stock: &StockState, cmds: &mut Vec<ClientMsg>) {
+        let p = self.player;
+        let Some(site) = world.buildings.iter().find(|b| b.owner == p && b.kind == BuildingKind::Bridge && b.site.is_some()) else { return };
+        let workshops: Vec<_> = world.buildings.iter().filter(|b| b.owner == p && b.kind == BuildingKind::SiegeWorkshop).collect();
+        if workshops.is_empty() {
+            self.extra.insert(BuildingKind::SiegeWorkshop, 1);
+            return;
+        }
+        let builders: Vec<&crate::world::Unit> = world.units.iter().filter(|u| u.owner == p && u.kind == UnitKind::Builder).collect();
+        let queued: u32 = workshops.iter().map(|b| b.training.iter().filter(|&&k| k == UnitKind::Builder).count() as u32).sum();
+        let have = builders.len() as u32 + queued;
+        let taler = world.economy.unit(UnitKind::Builder).map_or(0, |d| d.taler);
+        if have < BRIDGE_BUILDERS && stock.taler >= taler * (BRIDGE_BUILDERS - have) {
+            cmds.push(ClientMsg::TrainUnits { building_id: workshops[0].id, kind: UnitKind::Builder, count: BRIDGE_BUILDERS - have, spread: false });
+        }
+        // Wer frei ist und nicht schon an einer Baustelle steht, geht zur Brücke.
+        let at_site = |u: &crate::world::Unit| {
+            world.buildings.iter().any(|b| b.owner == p && b.site.is_some() && {
+                let dx = (b.x as f32 - u.pos.0).max(u.pos.0 - (b.x + b.w) as f32).max(0.0);
+                let dy = (b.y as f32 - u.pos.1).max(u.pos.1 - (b.y + b.h) as f32).max(0.0);
+                dx.hypot(dy) <= 3.0
+            })
+        };
+        let free: Vec<u32> = builders.iter().filter(|u| u.crew_of().is_none() && !u.is_moving() && !at_site(u)).map(|u| u.id).collect();
+        if !free.is_empty() {
+            cmds.push(ClientMsg::BuildSite { unit_ids: free, building_id: site.id });
+        }
     }
 }

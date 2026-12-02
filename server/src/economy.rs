@@ -228,6 +228,7 @@ fn default_height(kind: protocol::BuildingKind) -> f32 {
         K::WoodPath | K::StonePath | K::Bridge => 0.0,
         // Liegt im Boden: Pfeile fliegen darüber.
         K::Moat => 0.05,
+        K::Drawbridge => 0.3,
         K::Farm | K::Orchard | K::PigFarm | K::CattleFarm => 1.0,
         _ => 1.8,
     }
@@ -987,7 +988,7 @@ mod tests {
         for b in &eco.def.buildings {
             assert!(eco.building(b.kind).is_some());
         }
-        assert_eq!(eco.def.buildings.len(), 46);
+        assert_eq!(eco.def.buildings.len(), 47);
         assert!(eco.def.buildings.iter().any(|b| b.hub), "ohne Lager kein Transport");
     }
 

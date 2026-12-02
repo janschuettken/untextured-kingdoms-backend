@@ -138,6 +138,9 @@ pub struct Unit {
     /// Baumeister: bedient dieses Belagerungsgerät (Id).
     #[serde(default)]
     crew_of: Option<u32>,
+    /// Baumeister: holt Baustoffe für diese Baustelle aus diesem Lager (Baustelle, Lager).
+    #[serde(default)]
+    fetch: Option<(u32, u32)>,
     /// Balliste: steht auf diesem Turm (Gebäude-Id).
     #[serde(default)]
     perch: Option<u32>,
@@ -223,6 +226,7 @@ impl Unit {
             heal_cooldown: 0.0,
             vel: (0.0, 0.0),
             crew_of: None,
+            fetch: None,
             perch: None,
             shots_fired: 0,
             ammo_part: 0,
@@ -1069,7 +1073,9 @@ impl World {
                 let wall = self.buildings.iter().find(|b| b.id == id).is_some_and(|b| {
                     let wall = matches!(b.kind, BuildingKind::Wall | BuildingKind::HighWall | BuildingKind::Palisade);
                     let road = self.economy.building(b.kind).is_some_and(|d| d.is_road());
-                    b.owner == player && ((def.on_walls && wall) || (replaces_roads && road))
+                    // Die Zugbrücke kommt an die Stelle eines eigenen Grabens.
+                    let moat = def.kind == BuildingKind::Drawbridge && b.kind == BuildingKind::Moat;
+                    b.owner == player && ((def.on_walls && wall) || (replaces_roads && road) || moat)
                 });
                 if wall {
                     ids.push(id);

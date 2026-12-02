@@ -92,4 +92,35 @@ mod tests {
         assert_eq!(w.economy.damage_against(100, protocol::DamageType::Siege, &def.at(1).armor), 0);
         assert!(w.economy.damage_against(100, protocol::DamageType::Melee, &def.at(1).armor) > 0);
     }
+
+    #[test]
+    fn zugbruecke_ersetzt_den_graben_und_geht_wie_ein_tor() {
+        let mut w = world();
+        let ids = dig_column(&mut w, 10);
+        let bridge = w.place_building(1, BuildingKind::Drawbridge, 10, 5).expect("Zugbrücke auf eigenem Graben").id;
+        assert!(!w.buildings.iter().any(|b| b.id == ids[5]), "Grabenfeld ersetzt");
+        assert!(w.map.nav.is_open(10, 5), "offen: begehbar");
+        assert!(!w.map.nav.is_open(10, 6), "daneben bleibt Graben");
+        // Der König kommt hinüber.
+        let k = king(&w, 1);
+        w.order_move(1, &[k], (20.5, 5.5));
+        for _ in 0..20 * 30 {
+            w.step(0.05);
+        }
+        assert!(w.units.iter().find(|u| u.id == k).unwrap().pos.0 > 15.0, "über die Zugbrücke");
+        // Feinde nahe: sie geht hoch und sperrt.
+        w.units.push(Unit::new(50_010, 2, UnitKind::Spearman, (14.5, 5.5)));
+        w.step(0.05);
+        let b = w.buildings.iter().find(|b| b.id == bridge).unwrap();
+        assert!(!b.gate_open, "hochgezogen");
+        assert!(!w.map.nav.is_open(10, 5), "zu: gesperrt");
+    }
+
+    #[test]
+    fn zugbruecke_nicht_auf_fremdem_graben() {
+        let mut w = world();
+        dig_column(&mut w, 10);
+        w.give_everything_for_tests(2);
+        assert!(w.place_building(2, BuildingKind::Drawbridge, 10, 20).is_err());
+    }
 }

@@ -82,6 +82,10 @@ horse_capacity: number,
  */
 max_span: number, 
 /**
+ * Brücke: so viele Sekunden Arbeit eines Baumeisters je Feld (0 = 10).
+ */
+build_seconds: number, 
+/**
  * Kein Bauen, Ausbauen oder Reparieren, solange ein Feind (Soldat, König) so nah ist (Felder, 0 = aus).
  */
 enemy_radius: number, 

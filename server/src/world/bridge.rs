@@ -5,6 +5,10 @@
 //! begehbar wie Boden; der Belag steigt gleichmäßig vom einen Ufer zum anderen.
 //! Brücken aus der Kartendatei gehören niemandem (Besitzer [`NEUTRAL`]): sie lassen sich
 //! nur mit „Alles angreifen“ einreißen. Fällt eine Brücke, stürzen alle darauf ins Wasser.
+//!
+//! Spieler setzen zuerst eine Baustelle (`BuildingState::site`, wie bei Belagerungsgeräten):
+//! Baumeister bringen Baustoffe im Rucksack, Karren den Rest, und bauen sie fertig
+//! (`build_seconds` je Feld). Erst dann ist die Brücke begehbar.
 
 use protocol::{BuildingKind, BuildingSettings, BuildingState, BuildingStatus, GateMode, GoodAmount, ServerMsg, Text, UnitKind};
 
@@ -17,6 +21,8 @@ pub const NEUTRAL: u32 = 0;
 const DEFAULT_SPAN: u32 = crate::map::MAX_BRIDGE_SPAN;
 /// Ohne Brücke in economy.json: Lebenspunkte neutraler Brücken.
 const DEFAULT_HP: u32 = 400;
+/// Ohne `build_seconds`: so lange baut ein Baumeister an einem Feld.
+const DEFAULT_SECONDS_PER_CELL: f32 = 10.0;
 
 /// Länge der Brücke in Feldern.
 pub fn bridge_len(b: &BuildingState) -> u32 {
@@ -63,12 +69,18 @@ impl World {
         Ok(decks)
     }
 
-    /// Brücke bauen (Befehl `place_bridge`). Kostet die Stufe-1-Kosten je Feld.
+    /// Brückenbaustelle setzen (Befehl `place_bridge`). Gebaut wird sie von Baumeistern; die
+    /// Stufe-1-Kosten je Feld bringen sie im Rucksack oder Karren zur Baustelle.
     pub fn place_bridge(&mut self, player: u32, rect: (u32, u32, u32, u32)) -> Result<BuildingState, Refusal> {
         self.check_bridge(player, rect)?;
-        let cost = self.bridge_cost(rect.2.max(rect.3));
-        self.pay(player, &cost)?;
         Ok(self.add_bridge(player, rect))
+    }
+
+    /// Sekunden Arbeit (eines Baumeisters) für eine Brücke dieser Länge.
+    pub fn bridge_work(&self, len: u32) -> f32 {
+        let per = self.economy.building(BuildingKind::Bridge).map_or(0.0, |d| d.build_seconds);
+        let per = if per > 0.0 { per } else { DEFAULT_SECONDS_PER_CELL };
+        (per * len as f32).max(0.1)
     }
 
     /// Neutrale Brücken aus der Karte anlegen (beim Spielstart).
@@ -118,7 +130,15 @@ impl World {
             capacity: 0,
             mature_in: 0.0,
             rally: None,
-            site: None,
+            // Neutrale Brücken stehen schon, die der Spieler sind erst eine Baustelle.
+            site: (owner != NEUTRAL).then(|| protocol::SiteState {
+                unit: UnitKind::Builder,
+                needed: self.bridge_cost(w.max(h)),
+                delivered: Vec::new(),
+                work: 0.0,
+                work_total: self.bridge_work(w.max(h)),
+                builders: 0,
+            }),
             fire: 0.0,
         };
         self.next_building_id += 1;
@@ -126,6 +146,17 @@ impl World {
         self.buildings.push(b.clone());
         self.replan_all();
         b
+    }
+
+    /// Brücke fertig gebaut: der Belag wird begehbar.
+    pub(crate) fn finish_bridge(&mut self, id: u32) {
+        let Some(b) = self.buildings.iter_mut().find(|b| b.id == id) else { return };
+        b.site = None;
+        let b = b.clone();
+        self.set_bridge_footprint(&b, true);
+        self.dirty_buildings.insert(id);
+        self.dirty_stocks.insert(b.owner);
+        self.replan_all();
     }
 
     /// Felder der Brücke belegen und im Laufgitter begehbar machen (oder wieder Wasser).
@@ -139,7 +170,9 @@ impl World {
             self.occupied[(cy as u32 * self.map.width + cx as u32) as usize] = if on { b.id } else { 0 };
         }
         // Liegen noch andere Brücken auf denselben Feldern (sollte nicht vorkommen), bleibt der Belag.
-        let cells: Vec<((i32, i32), Option<u8>)> = decks.into_iter().map(|(c, l)| (c, on.then_some(l))).collect();
+        // Eine Baustelle belegt die Felder, begehbar ist sie noch nicht.
+        let walk = on && b.site.is_none();
+        let cells: Vec<((i32, i32), Option<u8>)> = decks.into_iter().map(|(c, l)| (c, walk.then_some(l))).collect();
         self.map.nav.set_deck(&cells);
     }
 
@@ -208,6 +241,9 @@ mod tests {
         assert!(!reachable(&w, (5, 1), (5, 7)));
         let b = w.place_bridge(1, (10, 3, 1, 3)).expect("Brücke passt");
         assert_eq!(b.owner, 1);
+        assert!(b.site.is_some(), "erst eine Baustelle");
+        assert!(!reachable(&w, (5, 1), (5, 7)), "Baustelle trägt noch nicht");
+        w.finish_bridge(b.id);
         assert!(reachable(&w, (5, 1), (5, 7)), "über die Brücke");
         w.demolish(1, b.id).unwrap();
         assert!(!reachable(&w, (5, 1), (5, 7)), "abgerissen: wieder Wasser");
@@ -227,10 +263,65 @@ mod tests {
         let mut w = river("");
         let per = w.bridge_cost(1);
         let before: Vec<u32> = per.iter().map(|c| w.stocks[&1].amount(c.good)).collect();
-        w.place_bridge(1, (10, 3, 1, 3)).unwrap();
+        let b = w.place_bridge(1, (10, 3, 1, 3)).unwrap();
+        let site = b.site.expect("Baustelle");
         for (c, b) in per.iter().zip(before) {
-            assert_eq!(w.stocks[&1].amount(c.good), b - c.amount * 3);
+            assert_eq!(w.stocks[&1].amount(c.good), b, "bezahlt wird mit Lieferungen an die Baustelle");
+            assert_eq!(site.missing(c.good), c.amount * 3);
         }
+        assert!((site.work_total - w.bridge_work(3)).abs() < 1e-3);
+    }
+
+    fn builder(w: &mut World, pos: (f32, f32)) -> u32 {
+        let id = w.next_unit_id;
+        w.next_unit_id += 1;
+        let mut u = crate::world::Unit::new(id, 1, UnitKind::Builder, pos);
+        u.home = None;
+        w.units.push(u);
+        id
+    }
+
+    fn build(w: &mut World, id: u32, seconds: f32) -> bool {
+        for _ in 0..(seconds * 20.0) as usize {
+            w.step(0.05);
+            if w.buildings.iter().find(|b| b.id == id).is_some_and(|b| b.site.is_none()) {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn baumeister_bauen_die_bruecke() {
+        let mut w = river("");
+        let b = w.place_bridge(1, (10, 3, 1, 3)).unwrap();
+        assert!(!build(&mut w, b.id, 30.0), "ohne Baumeister geht nichts");
+        let a = builder(&mut w, (4.5, 1.5));
+        let c = builder(&mut w, (5.5, 1.5));
+        let d = builder(&mut w, (6.5, 1.5));
+        w.order_build_site(1, &[a, c, d], b.id).expect("Baumeister gehen hin");
+        let ok = build(&mut w, b.id, 60.0);
+        assert!(ok, "fertig gebaut: {:?} {:?}", w.buildings.iter().find(|o| o.id == b.id).and_then(|o| o.site.clone()), w.units.iter().filter(|u| u.kind == UnitKind::Builder).map(|u| (u.pos, u.carrying)).collect::<Vec<_>>());
+        assert!(reachable(&w, (5, 1), (5, 7)), "über die Brücke");
+    }
+
+    #[test]
+    fn baumeister_holen_fehlende_baustoffe_aus_dem_lager() {
+        let land = "1".repeat(20);
+        let water = "~".repeat(20);
+        let text = format!("spawn 2 1\nspawn 2 9\n[terrain]\n{land}\n{land}\n{land}\n{land}\n{land}\n{water}\n{water}\n{water}\n{land}\n{land}\n");
+        let eco = Economy::parse(crate::economy::ECONOMY_JSON).unwrap().without_start_building().without_people().without_build_radius();
+        let mut w = World::new(GameMap::parse(&text).unwrap(), eco);
+        w.spawn_player(1);
+        w.place_building(1, BuildingKind::Storehouse, 14, 0).expect("Lager passt");
+        w.admin_give(1, &[GoodAmount { good: Good::Wood, amount: 50 }, GoodAmount { good: Good::Boards, amount: 50 }], 0);
+        for _ in 0..40 {
+            w.step(0.05);
+        }
+        let b = w.place_bridge(1, (6, 5, 1, 3)).unwrap();
+        let a = builder(&mut w, (4.5, 3.5));
+        w.order_build_site(1, &[a], b.id).unwrap();
+        assert!(build(&mut w, b.id, 120.0), "ein Baumeister holt den Rest selbst: {:?}", w.buildings.iter().find(|o| o.id == b.id).and_then(|o| o.site.clone()));
     }
 
     #[test]
@@ -266,6 +357,7 @@ mod tests {
     fn wer_auf_der_bruecke_steht_ertrinkt() {
         let mut w = river("");
         let b = w.place_bridge(1, (10, 3, 1, 3)).unwrap();
+        w.finish_bridge(b.id);
         let id = w.next_unit_id;
         w.next_unit_id += 1;
         w.units.push(crate::world::Unit::new(id, 1, UnitKind::Swordsman, (10.5, 4.5)));
