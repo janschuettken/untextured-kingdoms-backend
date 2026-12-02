@@ -43,6 +43,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -89,6 +90,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -182,6 +184,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -254,6 +257,7 @@
       "delivery": {"carriers": false, "carts": false, "worker": false},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -326,6 +330,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -404,6 +409,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -482,6 +488,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -531,6 +538,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -580,6 +588,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -629,6 +638,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -707,6 +717,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -761,6 +772,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -837,6 +849,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -887,6 +900,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -937,22 +951,14 @@
       "on_ramps": true,
       "first_free": false,
       "hub_goods": [],
-      "delivery": {
-        "carriers": true,
-        "carts": true,
-        "worker": true
-      },
+      "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
-          "cost": [
-            {
-              "good": "wood",
-              "amount": 2
-            }
-          ],
+          "cost": [{"good": "wood", "amount": 2}],
           "recipes": [],
           "housing": 0,
           "spawns": [],
@@ -968,36 +974,12 @@
           "garrison": 0,
           "cover_percent": 0,
           "armor": [
-            {
-              "type": "melee",
-              "min": 0,
-              "block": 0
-            },
-            {
-              "type": "heavy_melee",
-              "min": 0,
-              "block": 0
-            },
-            {
-              "type": "ranged",
-              "min": 0,
-              "block": 1
-            },
-            {
-              "type": "heavy_ranged",
-              "min": 0,
-              "block": 1
-            },
-            {
-              "type": "siege",
-              "min": 0,
-              "block": 1
-            },
-            {
-              "type": "fire",
-              "min": 0,
-              "block": 1
-            }
+            {"type": "melee", "min": 0, "block": 0},
+            {"type": "heavy_melee", "min": 0, "block": 0},
+            {"type": "ranged", "min": 0, "block": 1},
+            {"type": "heavy_ranged", "min": 0, "block": 1},
+            {"type": "siege", "min": 0, "block": 1},
+            {"type": "fire", "min": 0, "block": 1}
           ],
           "road_speed_percent": 0,
           "hub_capacity": 0,
@@ -1020,26 +1002,14 @@
       "on_ramps": false,
       "first_free": false,
       "hub_goods": [],
-      "delivery": {
-        "carriers": true,
-        "carts": true,
-        "worker": true
-      },
+      "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
-          "cost": [
-            {
-              "good": "wood",
-              "amount": 4
-            },
-            {
-              "good": "boards",
-              "amount": 4
-            }
-          ],
+          "cost": [{"good": "wood", "amount": 4}, {"good": "boards", "amount": 4}],
           "recipes": [],
           "housing": 0,
           "spawns": [],
@@ -1055,26 +1025,10 @@
           "garrison": 0,
           "cover_percent": 0,
           "armor": [
-            {
-              "type": "melee",
-              "min": 0,
-              "block": 0.5
-            },
-            {
-              "type": "heavy_melee",
-              "min": 0,
-              "block": 0.3
-            },
-            {
-              "type": "ranged",
-              "min": 0,
-              "block": 1
-            },
-            {
-              "type": "heavy_ranged",
-              "min": 0,
-              "block": 1
-            }
+            {"type": "melee", "min": 0, "block": 0.5},
+            {"type": "heavy_melee", "min": 0, "block": 0.3},
+            {"type": "ranged", "min": 0, "block": 1},
+            {"type": "heavy_ranged", "min": 0, "block": 1}
           ],
           "road_speed_percent": 0,
           "hub_capacity": 0,
@@ -1101,6 +1055,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1174,6 +1129,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1260,6 +1216,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1341,13 +1298,11 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
-          "cost": [
-            {"good": "wood", "amount": 10},
-            {"good": "boards", "amount": 6}
-          ],
+          "cost": [{"good": "wood", "amount": 10}, {"good": "boards", "amount": 6}],
           "recipes": [],
           "housing": 0,
           "spawns": [],
@@ -1420,6 +1375,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1545,6 +1501,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1592,6 +1549,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1640,6 +1598,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1688,6 +1647,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1735,6 +1695,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1781,6 +1742,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1827,6 +1789,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1873,6 +1836,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1919,6 +1883,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -1965,6 +1930,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2011,6 +1977,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2083,6 +2050,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2155,6 +2123,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2205,6 +2174,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2285,6 +2255,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2331,6 +2302,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2382,6 +2354,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2428,6 +2401,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2501,6 +2475,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2547,6 +2522,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 5,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2593,6 +2569,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2699,6 +2676,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2749,6 +2727,7 @@
       "delivery": {"carriers": true, "carts": true, "worker": true},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 15,
       "levels": [
         {
@@ -2829,6 +2808,7 @@
       "delivery": {"carriers": false, "carts": true, "worker": false},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 0,
       "levels": [
         {
@@ -2873,6 +2853,7 @@
       "delivery": {"carriers": false, "carts": true, "worker": false},
       "horse_capacity": 0,
       "max_span": 0,
+      "build_seconds": 0,
       "enemy_radius": 8,
       "levels": [
         {
@@ -3179,30 +3160,34 @@
     ],
     "default_tax": 2,
     "prices": [
-      {"good": "wood", "buy": 3, "sell": 1},
-      {"good": "boards", "buy": 6, "sell": 3},
-      {"good": "stone", "buy": 4, "sell": 2},
-      {"good": "blocks", "buy": 8, "sell": 4},
-      {"good": "iron_ore", "buy": 6, "sell": 3},
-      {"good": "iron", "buy": 14, "sell": 7},
-      {"good": "grain", "buy": 3, "sell": 1},
-      {"good": "flour", "buy": 5, "sell": 2},
-      {"good": "bread", "buy": 8, "sell": 4},
-      {"good": "fruit", "buy": 4, "sell": 2},
-      {"good": "meat", "buy": 8, "sell": 4},
-      {"good": "leather", "buy": 10, "sell": 5},
-      {"good": "spear", "buy": 12, "sell": 6},
-      {"good": "longbow", "buy": 18, "sell": 9},
-      {"good": "crossbow", "buy": 36, "sell": 18},
-      {"good": "sword", "buy": 36, "sell": 18},
-      {"good": "armor", "buy": 50, "sell": 25},
-      {"good": "light_armor", "buy": 24, "sell": 12},
-      {"good": "saddle", "buy": 24, "sell": 12},
-      {"good": "salve", "buy": 14, "sell": 0},
+      {"good": "wood", "buy": 3, "sell": 1, "per": 1},
+      {"good": "boards", "buy": 6, "sell": 3, "per": 1},
+      {"good": "stone", "buy": 4, "sell": 2, "per": 1},
+      {"good": "blocks", "buy": 8, "sell": 4, "per": 1},
+      {"good": "iron_ore", "buy": 6, "sell": 3, "per": 1},
+      {"good": "iron", "buy": 14, "sell": 7, "per": 1},
+      {"good": "grain", "buy": 3, "sell": 1, "per": 1},
+      {"good": "flour", "buy": 5, "sell": 2, "per": 1},
+      {"good": "bread", "buy": 8, "sell": 4, "per": 1},
+      {"good": "fruit", "buy": 4, "sell": 2, "per": 1},
+      {"good": "meat", "buy": 8, "sell": 4, "per": 1},
+      {"good": "leather", "buy": 10, "sell": 5, "per": 1},
+      {"good": "spear", "buy": 12, "sell": 6, "per": 1},
+      {"good": "longbow", "buy": 18, "sell": 9, "per": 1},
+      {"good": "crossbow", "buy": 36, "sell": 18, "per": 1},
+      {"good": "sword", "buy": 36, "sell": 18, "per": 1},
+      {"good": "armor", "buy": 50, "sell": 25, "per": 1},
+      {"good": "light_armor", "buy": 24, "sell": 12, "per": 1},
+      {"good": "saddle", "buy": 24, "sell": 12, "per": 1},
+      {"good": "salve", "buy": 14, "sell": 0, "per": 1},
       {"good": "arrows", "buy": 3, "sell": 1, "per": 10},
-      {"good": "pitch", "buy": 8, "sell": 4},
-      {"good": "fire_arrows", "buy": 5, "sell": 2}
-    ]
+      {"good": "pitch", "buy": 8, "sell": 4, "per": 1},
+      {"good": "fire_arrows", "buy": 5, "sell": 2, "per": 1}
+    ],
+    "price_step_percent": 0.5,
+    "price_recovery_percent": 20,
+    "price_min_percent": 30,
+    "price_max_percent": 300
   },
   "units": [
     {
@@ -3236,6 +3221,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3262,6 +3249,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3288,6 +3277,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3314,6 +3305,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3340,6 +3333,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3369,6 +3364,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 3,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3465,6 +3462,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 3,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3499,6 +3498,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 3,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3539,6 +3540,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 4,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3565,6 +3568,8 @@
       "heal": 5,
       "heal_range": 5,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3591,6 +3596,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0
     },
     {
@@ -3625,6 +3632,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 10,
       "ammo": {"good": "stone", "amount": 1},
       "siege": {
@@ -3637,7 +3646,11 @@
         "hits_units": true,
         "on_towers": false,
         "shot_speed": 14,
-        "docks": false
+        "docks": false,
+        "cover_percent": 0,
+        "cover_radius": 0,
+        "cover_front": false,
+        "cover_units": 0
       }
     },
     {
@@ -3673,6 +3686,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 6,
       "ammo": {"good": "stone", "amount": 2},
       "siege": {
@@ -3685,7 +3700,11 @@
         "hits_units": false,
         "on_towers": false,
         "shot_speed": 12,
-        "docks": false
+        "docks": false,
+        "cover_percent": 0,
+        "cover_radius": 0,
+        "cover_front": false,
+        "cover_units": 0
       }
     },
     {
@@ -3712,6 +3731,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 20,
       "ammo": {"good": "boards", "amount": 1},
       "siege": {
@@ -3724,7 +3745,11 @@
         "hits_units": true,
         "on_towers": true,
         "shot_speed": 30,
-        "docks": false
+        "docks": false,
+        "cover_percent": 0,
+        "cover_radius": 0,
+        "cover_front": false,
+        "cover_units": 0
       }
     },
     {
@@ -3759,6 +3784,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0,
       "siege": {
         "size": 2,
@@ -3770,7 +3797,11 @@
         "hits_units": false,
         "on_towers": false,
         "shot_speed": 15,
-        "docks": true
+        "docks": true,
+        "cover_percent": 0,
+        "cover_radius": 0,
+        "cover_front": false,
+        "cover_units": 0
       }
     },
     {
@@ -3801,6 +3832,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0,
       "siege": {
         "size": 1,
@@ -3851,6 +3884,8 @@
       "heal": 0,
       "heal_range": 0,
       "ignite_seconds": 0,
+      "fire_arrow_percent": 0,
+      "fire_shots": 0,
       "shots": 0,
       "siege": {
         "size": 2,
@@ -3864,7 +3899,7 @@
         "shot_speed": 15,
         "docks": false,
         "cover_percent": 80,
-        "cover_radius": 2.0,
+        "cover_radius": 2,
         "cover_front": false,
         "cover_units": 6
       }
