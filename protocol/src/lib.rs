@@ -2238,13 +2238,29 @@ fn default_price_max() -> f32 {
     300.0
 }
 
-/// Preis einer Ware am Markt: so viel zahlt man beim Kauf, so viel bekommt man beim Verkauf.
+/// Preis einer Ware am Markt: so viel zahlt man beim Kauf, so viel bekommt man beim Verkauf,
+/// jeweils für `per` Stück (z. B. Pfeile: 3 Taler je 10 Stück). Bruchteile von Talern
+/// werden beim Kauf aufgerundet, beim Verkauf abgerundet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Price {
     pub good: Good,
     pub buy: u32,
     pub sell: u32,
+    /// Stückzahl, für die `buy`/`sell` gelten (fehlt = 1).
+    #[serde(default = "default_price_per")]
+    pub per: u32,
+}
+
+impl Price {
+    /// Stückzahl je Preis, mindestens 1.
+    pub fn lot(&self) -> u32 {
+        self.per.max(1)
+    }
+}
+
+fn default_price_per() -> u32 {
+    1
 }
 
 /// Bewohner eines Spielers, wie im Vorrat angezeigt.
