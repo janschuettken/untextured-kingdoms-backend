@@ -3696,6 +3696,7 @@
     "spread_distance": 2,
     "spread_percent": 3,
     "extinguish_per_second": 0.06,
-    "water_seconds": 10
+    "water_seconds": 10,
+    "speed_percent": 175
   }
 }

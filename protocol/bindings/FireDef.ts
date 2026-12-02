@@ -36,4 +36,8 @@ extinguish_per_second: number,
 /**
  * So viele Sekunden reicht das Wasser eines Feuerwehrmanns, dann holt er neues an der Wache.
  */
-water_seconds: number, };
+water_seconds: number, 
+/**
+ * Lauftempo der Feuerwehrleute in Prozent des normalen Arbeitertempos.
+ */
+speed_percent: number, };

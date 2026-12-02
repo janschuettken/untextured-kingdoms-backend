@@ -1722,6 +1722,8 @@ pub struct FireDef {
     pub extinguish_per_second: f32,
     /// So viele Sekunden reicht das Wasser eines Feuerwehrmanns, dann holt er neues an der Wache.
     pub water_seconds: f32,
+    /// Lauftempo der Feuerwehrleute in Prozent des normalen Arbeitertempos.
+    pub speed_percent: f32,
 }
 
 impl Default for FireDef {
@@ -1735,6 +1737,7 @@ impl Default for FireDef {
             spread_percent: 3.0,
             extinguish_per_second: 0.06,
             water_seconds: 10.0,
+            speed_percent: 175.0,
         }
     }
 }
