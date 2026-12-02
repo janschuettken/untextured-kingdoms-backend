@@ -497,7 +497,56 @@
           "walkway": true,
           "stairs": false,
           "gate_radius": 0,
-          "garrison": 12,
+          "garrison": 20,
+          "cover_percent": 30,
+          "armor": [
+            {"type": "melee", "min": 0, "block": 0.7},
+            {"type": "heavy_melee", "min": 0, "block": 0.5},
+            {"type": "ranged", "min": 0, "block": 1},
+            {"type": "heavy_ranged", "min": 0, "block": 1},
+            {"type": "fire", "min": 0, "block": 1}
+          ],
+          "road_speed_percent": 0,
+          "hub_capacity": 0,
+          "fire_risk": 0,
+          "storage_inputs": 0,
+          "storage_outputs": 0
+        }
+      ]
+    },
+    {
+      "kind": "square_tower",
+      "category": "fortification",
+      "w": 4,
+      "h": 4,
+      "height": 3.7,
+      "release_after_seconds": 0,
+      "build_radius": 50,
+      "no_entrance": true,
+      "on_walls": true,
+      "on_ramps": false,
+      "first_free": false,
+      "hub_goods": [],
+      "delivery": {"carriers": true, "carts": true, "worker": true},
+      "horse_capacity": 0,
+      "max_span": 0,
+      "enemy_radius": 15,
+      "levels": [
+        {
+          "cost": [{"good": "wood", "amount": 5}, {"good": "blocks", "amount": 35}],
+          "recipes": [],
+          "housing": 0,
+          "spawns": [],
+          "trains": [],
+          "siege": [],
+          "max_hp": 3000,
+          "workers": 0,
+          "gather_radius": 0,
+          "service_radius": 0,
+          "walkway": true,
+          "stairs": false,
+          "gate_radius": 0,
+          "garrison": 30,
           "cover_percent": 30,
           "armor": [
             {"type": "melee", "min": 0, "block": 0.7},
@@ -546,7 +595,7 @@
           "walkway": true,
           "stairs": false,
           "gate_radius": 0,
-          "garrison": 4,
+          "garrison": 6,
           "cover_percent": 40,
           "armor": [
             {"type": "melee", "min": 0, "block": 0.7},
@@ -2947,7 +2996,8 @@
     "spread_distance": 0.5,
     "spread_speed": 1,
     "replan_delay_seconds": 5,
-    "walkway_step_levels": 2
+    "walkway_step_levels": 2,
+    "platform_gap": 0.45
   },
   "population": {
     "food": ["bread", "meat", "fruit"],

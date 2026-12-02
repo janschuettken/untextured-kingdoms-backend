@@ -134,7 +134,7 @@ impl World {
         let id = if sd.on_towers {
             let tile = (y * self.map.width + x) as usize;
             let id = self.occupied[tile];
-            let b = self.buildings.iter_mut().find(|b| b.id == id).filter(|b| matches!(b.kind, BuildingKind::Tower | BuildingKind::HighTower));
+            let b = self.buildings.iter_mut().find(|b| b.id == id).filter(|b| matches!(b.kind, BuildingKind::Tower | BuildingKind::HighTower | BuildingKind::SquareTower));
             let Some(b) = b.filter(|b| b.owner == player && b.hp > 0) else { return Err(Text::new("error.needs_tower")) };
             if b.site.is_some() || self.units.iter().any(|u| u.perch == Some(id)) {
                 return Err(Text::new("error.tower_taken"));

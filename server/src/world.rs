@@ -1767,19 +1767,21 @@ impl World {
         // Turm (Besatzung begrenzt): Mitte und Radius der runden Plattform.
         let platform = if wall { self.platform(on) } else { None };
         let center = platform.map_or(target, |p| p.0);
+        // Auf Turmplattformen enger (`movement.platform_gap`), damit mehr hinaufpassen.
+        let gap = if platform.is_some() { self.platform_gap() } else { FORMATION_GAP };
         let fits = |p: (f32, f32)| {
             let (x, y) = cell(p);
             if x < 0 || y < 0 || x >= w || y >= h {
                 return false;
             }
             if wall {
-                let on_platform = platform.is_none_or(|(c, r)| (p.0 - c.0).hypot(p.1 - c.1) <= r + 1e-3);
+                let on_platform = platform.is_none_or(|pl| self.on_platform(on, pl, p));
                 on_platform && self.occupied[(y * w + x) as usize] == on && self.is_walkway(player, p)
             } else {
                 self.map.nav.is_open(x, y) && level(x, y) == home
             }
         };
-        let near = |p: (f32, f32), list: &[(f32, f32)]| list.iter().any(|q| (p.0 - q.0).hypot(p.1 - q.1) < FORMATION_GAP * 0.8);
+        let near = |p: (f32, f32), list: &[(f32, f32)]| list.iter().any(|q| (p.0 - q.0).hypot(p.1 - q.1) < gap * 0.8);
         let mut spots: Vec<(f32, f32)> = Vec::with_capacity(n);
         // Ringe um den Zielpunkt, innen zuerst; erst nur freie Punkte, notfalls auch belegte.
         for free_only in [true, false] {
@@ -1792,7 +1794,7 @@ impl World {
                         if dx.abs().max(dy.abs()) != r {
                             continue;
                         }
-                        let spot = (center.0 + dx as f32 * FORMATION_GAP, center.1 + dy as f32 * FORMATION_GAP);
+                        let spot = (center.0 + dx as f32 * gap, center.1 + dy as f32 * gap);
                         if !fits(spot) || near(spot, &spots) || (free_only && near(spot, &others)) {
                             continue;
                         }
@@ -1807,8 +1809,9 @@ impl World {
         spots
     }
 
-    /// Turm (Besatzung begrenzt) mit dieser Nummer: Mitte und Radius seiner runden Plattform.
-    /// Groß genug für die Besatzung, aber innerhalb der Zinnen.
+    /// Turm (Besatzung begrenzt) mit dieser Nummer: Mitte und Radius seiner runden Plattform
+    /// (eckiger Turm: halbe Kantenlänge seiner viereckigen). Groß genug für die Besatzung,
+    /// aber innerhalb der Zinnen.
     fn platform(&self, building: u32) -> Option<((f32, f32), f32)> {
         let b = self.buildings.iter().find(|b| b.id == building)?;
         let crew = self.economy.building(b.kind).map_or(0, |d| d.at(b.level).garrison);
@@ -1816,8 +1819,29 @@ impl World {
             return None;
         }
         let side = b.w.min(b.h) as f32;
+        let center = (b.x as f32 + b.w as f32 / 2.0, b.y as f32 + b.h as f32 / 2.0);
+        if b.kind == BuildingKind::SquareTower {
+            return Some((center, side * 0.42));
+        }
+        // Größe der Plattform wie bisher; enger stehen sie über `platform_gap` darin.
         let need = FORMATION_GAP * (crew as f32 / std::f32::consts::PI).sqrt() * 1.2;
-        Some(((b.x as f32 + b.w as f32 / 2.0, b.y as f32 + b.h as f32 / 2.0), need.clamp(side * 0.3, side * 0.45)))
+        Some((center, need.clamp(side * 0.3, side * 0.45)))
+    }
+
+    /// Liegt `p` auf der Plattform dieses Turms?
+    fn on_platform(&self, building: u32, (c, r): ((f32, f32), f32), p: (f32, f32)) -> bool {
+        let square = self.buildings.iter().any(|b| b.id == building && b.kind == BuildingKind::SquareTower);
+        if square {
+            (p.0 - c.0).abs() <= r + 1e-3 && (p.1 - c.1).abs() <= r + 1e-3
+        } else {
+            (p.0 - c.0).hypot(p.1 - c.1) <= r + 1e-3
+        }
+    }
+
+    /// Abstand der Plätze auf Turmplattformen (`movement.platform_gap`).
+    fn platform_gap(&self) -> f32 {
+        let g = self.economy.def.movement.platform_gap;
+        if g > 0.1 { g } else { FORMATION_GAP }
     }
 
     /// Gebäude mit `build_radius` nur im Umkreis des eigenen Bergfrieds:
@@ -2503,9 +2527,10 @@ mod tests {
         let max = w.economy.building(BuildingKind::Keep).unwrap().at(1).garrison as usize;
         assert!(max >= 40, "deutlich mehr Platz als früher (16)");
         let spots = w.formation(1, &[], center, max, true);
+        let gap = w.platform_gap() * 0.8 - 0.01;
         for (i, p) in spots.iter().enumerate() {
             assert!(w.is_walkway(1, *p), "nicht auf dem Wehrgang: {p:?}");
-            assert!(spots[i + 1..].iter().all(|q| (p.0 - q.0).hypot(p.1 - q.1) >= 0.5), "ineinander: {p:?}");
+            assert!(spots[i + 1..].iter().all(|q| (p.0 - q.0).hypot(p.1 - q.1) >= gap), "ineinander: {p:?}");
         }
     }
 
