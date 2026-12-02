@@ -23,6 +23,14 @@ fn scaled(base: u32, factor: f32) -> u32 {
     }
 }
 
+/// Summe in ganze Taler: Kauf rundet auf, Verkauf ab.
+fn taler(sum: f64, sell: bool) -> u32 {
+    let sum = sum.max(0.0);
+    // Kleine Rechenfehler der Kommazahlen nicht mitrunden.
+    let r = if sell { (sum + 1e-6).floor() } else { (sum - 1e-6).ceil() };
+    r.min(u32::MAX as f64) as u32
+}
+
 impl World {
     fn price_factor(&self, good: Good) -> f32 {
         self.price_factor.get(&good).copied().unwrap_or(1.0)
@@ -40,7 +48,7 @@ impl World {
     pub fn price_now(&self, good: Good) -> Option<Price> {
         let base = self.economy.def.market.prices.iter().find(|p| p.good == good)?;
         let f = self.price_factor(good);
-        Some(Price { good, buy: scaled(base.buy, f), sell: scaled(base.sell, f) })
+        Some(Price { good, buy: scaled(base.buy, f), sell: scaled(base.sell, f), per: base.per })
     }
 
     /// Alle aktuellen Preise (für die Anzeige).
@@ -49,31 +57,45 @@ impl World {
     }
 
     /// Was `amount` Stück zusammen kosten (Kauf) oder bringen (Verkauf), Stück für Stück
-    /// mit wanderndem Preis, und der Faktor danach.
+    /// mit wanderndem Preis, und der Faktor danach. Gilt ein Preis für mehrere Stück
+    /// (`per`), kostet jedes Stück seinen Anteil, und der Preis wandert je volle Menge.
+    /// Taler-Bruchteile: beim Kauf aufgerundet, beim Verkauf abgerundet.
     fn quote(&self, good: Good, amount: u32, sell: bool) -> Option<(u32, f32)> {
         let base = *self.economy.def.market.prices.iter().find(|p| p.good == good)?;
         let mut f = self.price_factor(good);
-        let mut total = 0u32;
-        for _ in 0..amount {
-            total = total.saturating_add(scaled(if sell { base.sell } else { base.buy }, f));
-            f = self.next_factor(f, sell);
+        let mut sum = 0.0f64;
+        for i in 0..amount {
+            sum += self.piece_price(&base, f, sell);
+            if (i + 1) % base.lot() == 0 {
+                f = self.next_factor(f, sell);
+            }
         }
-        Some((total, f))
+        Some((taler(sum, sell), f))
+    }
+
+    /// Preis eines einzelnen Stücks beim Faktor `f` (Bruchteil eines Talers möglich).
+    fn piece_price(&self, base: &Price, f: f32, sell: bool) -> f64 {
+        scaled(if sell { base.sell } else { base.buy }, f) as f64 / base.lot() as f64
     }
 
     /// Wie viele Stück man mit `taler` höchstens kaufen kann (bis `max`).
-    fn affordable(&self, good: Good, taler: u32, max: u32) -> u32 {
+    fn affordable(&self, good: Good, have: u32, max: u32) -> u32 {
         let Some(base) = self.economy.def.market.prices.iter().find(|p| p.good == good).copied() else { return 0 };
+        if base.buy == 0 {
+            return 0;
+        }
         let mut f = self.price_factor(good);
-        let (mut left, mut n) = (taler, 0);
+        let (mut sum, mut n) = (0.0f64, 0);
         while n < max {
-            let p = scaled(base.buy, f);
-            if p > left {
+            let next = sum + self.piece_price(&base, f, false);
+            if taler(next, false) > have {
                 break;
             }
-            left -= p;
+            sum = next;
             n += 1;
-            f = self.next_factor(f, false);
+            if n % base.lot() == 0 {
+                f = self.next_factor(f, false);
+            }
         }
         n
     }
@@ -206,6 +228,34 @@ mod tests {
     use crate::{economy::Economy, map::GameMap, world::World};
 
     #[test]
+    fn preis_fuer_mehrere_stueck() {
+        let row = "0".repeat(30);
+        let text = format!("spawn 1 1\n{}", format!("{row}\n").repeat(30));
+        let eco = Economy::parse(crate::economy::ECONOMY_JSON).unwrap().without_start_building().without_people();
+        let mut w = World::new(GameMap::parse(&text).unwrap(), eco);
+        w.economy.def.market.price_step_percent = 0.0;
+        let p = w.economy.def.market.prices.iter_mut().find(|p| p.good == Good::Arrows).unwrap();
+        (p.buy, p.sell, p.per) = (3, 1, 10);
+        w.spawn_player(1);
+        w.admin_give(1, &[GoodAmount { good: Good::Boards, amount: 100 }, GoodAmount { good: Good::Wood, amount: 100 }], 0);
+        w.place_building(1, BuildingKind::Market, 5, 5).unwrap();
+        w.place_building_rotated(1, BuildingKind::ArrowStore, 15, 15, 0, 1).unwrap();
+        w.step(0.05);
+        let taler = |w: &World| w.stock_state(1).taler;
+        let t0 = taler(&w);
+        w.trade(1, Good::Arrows, 20, false).unwrap();
+        assert_eq!(taler(&w), t0 - 6, "20 Pfeile = 2 × 3 Taler");
+        w.trade(1, Good::Arrows, 1, false).unwrap();
+        assert_eq!(taler(&w), t0 - 7, "ein einzelner Pfeil kostet aufgerundet 1 Taler");
+        w.trade(1, Good::Arrows, 10, true).unwrap();
+        assert_eq!(taler(&w), t0 - 6, "10 Pfeile bringen 1 Taler");
+        w.trade(1, Good::Arrows, 5, true).unwrap();
+        assert_eq!(taler(&w), t0 - 6, "5 Pfeile bringen abgerundet nichts");
+        assert_eq!(w.affordable(Good::Arrows, 3, 100), 10);
+        assert_eq!(w.affordable(Good::Arrows, 4, 100), 13);
+    }
+
+    #[test]
     fn kaufen_und_verkaufen() {
         let row = "0".repeat(30);
         let text = format!("spawn 1 1\n{}", format!("{row}\n").repeat(30));
@@ -258,7 +308,7 @@ mod tests {
             m.price_min_percent = 30.0;
             m.price_max_percent = 300.0;
             m.prices.retain(|p| p.good != Good::Wood);
-            m.prices.push(protocol::Price { good: Good::Wood, buy: 100, sell: 80 });
+            m.prices.push(protocol::Price { good: Good::Wood, buy: 100, sell: 80, per: 1 });
         }
         w.spawn_player(1);
         w.spawn_player(2);

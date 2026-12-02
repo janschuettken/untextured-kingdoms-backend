@@ -3121,7 +3121,7 @@
       {"good": "light_armor", "buy": 24, "sell": 12},
       {"good": "saddle", "buy": 24, "sell": 12},
       {"good": "salve", "buy": 14, "sell": 0},
-      {"good": "arrows", "buy": 2, "sell": 1},
+      {"good": "arrows", "buy": 3, "sell": 1, "per": 10},
       {"good": "pitch", "buy": 8, "sell": 4},
       {"good": "fire_arrows", "buy": 5, "sell": 2}
     ]

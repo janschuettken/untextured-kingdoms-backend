@@ -1095,13 +1095,13 @@ impl Computer {
             let n = have(stock, good).saturating_sub(limit);
             if n > 0 && price(good).is_some() {
                 cmds.push(ClientMsg::Trade { good, amount: n, sell: true });
-                taler += price(good).map_or(0, |p| p.sell * n);
+                taler += price(good).map_or(0, |p| p.sell * n / p.lot());
             }
         }
         if trade.buy_missing {
             for m in missing {
                 let Some(pr) = price(m.good) else { continue };
-                let cost = pr.buy * m.amount;
+                let cost = (pr.buy * m.amount).div_ceil(pr.lot());
                 if taler >= cost + trade.taler_reserve {
                     cmds.push(ClientMsg::Trade { good: m.good, amount: m.amount, sell: false });
                     taler -= cost;
@@ -1114,11 +1114,11 @@ impl Computer {
                 continue;
             }
             let want = target.saturating_sub(have(stock, good));
-            let affordable = taler.saturating_sub(trade.taler_reserve) / pr.buy.max(1);
+            let affordable = taler.saturating_sub(trade.taler_reserve) * pr.lot() / pr.buy.max(1);
             let n = want.min(affordable);
             if n > 0 {
                 cmds.push(ClientMsg::Trade { good, amount: n, sell: false });
-                taler -= n * pr.buy;
+                taler -= (n * pr.buy).div_ceil(pr.lot());
             }
         }
         // Viel Geld übrig: was zuletzt fehlte (Holz, Stein, Bretter ...), in kleinen Mengen zukaufen.
@@ -1130,10 +1130,10 @@ impl Computer {
             if taler <= spare {
                 break;
             }
-            let n = ((taler - spare) / pr.buy.max(1)).min(SPARE_BATCH);
+            let n = ((taler - spare) * pr.lot() / pr.buy.max(1)).min(SPARE_BATCH);
             if n > 0 {
                 cmds.push(ClientMsg::Trade { good, amount: n, sell: false });
-                taler -= n * pr.buy;
+                taler -= (n * pr.buy).div_ceil(pr.lot());
             }
         }
     }

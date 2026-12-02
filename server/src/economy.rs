@@ -423,6 +423,9 @@ impl Economy {
             if def.market.prices[..i].iter().any(|q| q.good == p.good) {
                 return Err("Markt: eine Ware hat zwei Preise".into());
             }
+            if p.per == 0 {
+                return Err("Markt: Preis gilt für 0 Stück (per muss mindestens 1 sein)".into());
+            }
             if p.sell > p.buy {
                 return Err("Markt: Verkaufspreis darf nicht über dem Kaufpreis liegen (sonst gibt es Geld aus dem Nichts)".into());
             }
