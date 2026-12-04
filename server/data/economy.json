@@ -2946,15 +2946,15 @@
       "id": "make_arrows",
       "building": "fletcher",
       "inputs": [{"good": "wood", "amount": 1}],
-      "outputs": [{"good": "arrows", "amount": 10}],
+      "outputs": [{"good": "arrows", "amount": 100}],
       "seconds": 10,
       "unattended_percent": 0
     },
     {
       "id": "make_fire_arrows",
       "building": "fletcher",
-      "inputs": [{"good": "arrows", "amount": 5}, {"good": "pitch", "amount": 1}],
-      "outputs": [{"good": "fire_arrows", "amount": 5}],
+      "inputs": [{"good": "arrows", "amount": 50}, {"good": "pitch", "amount": 1}],
+      "outputs": [{"good": "fire_arrows", "amount": 50}],
       "seconds": 10,
       "unattended_percent": 0
     },
@@ -3107,7 +3107,7 @@
   "storehouse_capacity": 600,
   "per_slot": [
     {"good": "arrows", "amount": 100},
-    {"good": "fire_arrows", "amount": 10}
+    {"good": "fire_arrows", "amount": 100}
   ],
   "demolish_refund_percent": 75,
   "move_cost_percent": 25,
@@ -3180,9 +3180,9 @@
       {"good": "light_armor", "buy": 24, "sell": 12, "per": 1},
       {"good": "saddle", "buy": 24, "sell": 12, "per": 1},
       {"good": "salve", "buy": 14, "sell": 0, "per": 1},
-      {"good": "arrows", "buy": 3, "sell": 1, "per": 10},
+      {"good": "arrows", "buy": 3, "sell": 1, "per": 100},
       {"good": "pitch", "buy": 8, "sell": 4, "per": 1},
-      {"good": "fire_arrows", "buy": 5, "sell": 2, "per": 1}
+      {"good": "fire_arrows", "buy": 5, "sell": 2, "per": 10}
     ],
     "price_step_percent": 0.5,
     "price_recovery_percent": 20,
@@ -3396,7 +3396,7 @@
       "heal_range": 0,
       "ignite_seconds": 3,
       "fire_arrow_percent": 25,
-      "fire_shots": 6,
+      "fire_shots": 60,
       "shots": 150,
       "ammo": {"good": "arrows", "amount": 1}
     },
@@ -3428,7 +3428,7 @@
       "heal_range": 0,
       "ignite_seconds": 3,
       "fire_arrow_percent": 15,
-      "fire_shots": 4,
+      "fire_shots": 40,
       "shots": 125,
       "ammo": {"good": "arrows", "amount": 1}
     },
