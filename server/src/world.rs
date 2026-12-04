@@ -348,6 +348,10 @@ pub struct World {
     unstaffed: HashSet<u32>,
     /// Träger und Karren ohne Wohnung: sie warten zu Hause.
     idle_units: HashSet<u32>,
+    /// Betriebe bzw. Träger/Karren, die im letzten Schritt eine Wohnung hatten:
+    /// sie behalten sie, bevor neue Platz bekommen (siehe `people.rs`).
+    housed_buildings: HashSet<u32>,
+    housed_units: HashSet<u32>,
     /// Zustand der Abbaubetriebe, wie ihre Arbeiter ihn melden.
     gather_status: HashMap<u32, BuildingStatus>,
     /// Sekunden seit dem letzten Zahltag je Spieler.
@@ -492,6 +496,8 @@ impl World {
             sent_prices: Vec::new(),
             unstaffed: HashSet::default(),
             idle_units: HashSet::default(),
+            housed_buildings: HashSet::default(),
+            housed_units: HashSet::default(),
             gather_status: HashMap::default(),
             pay_timer: HashMap::default(),
             unpaid: HashSet::default(),

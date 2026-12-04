@@ -4,7 +4,8 @@
 //! `population.per_transport`. Platz gibt es nur in Wohnhäusern (`housing` je
 //! Stufe). Wer keinen Platz hat, arbeitet nicht: zuerst bekommen Träger und
 //! Karren eine Wohnung (sonst bewegt sich nichts), dann die Betriebe in der
-//! Reihenfolge, in der sie gebaut wurden.
+//! Reihenfolge, in der sie gebaut wurden. Wer schon eine Wohnung hat, behält sie:
+//! neue Gebäude (auch neue Träger und Karren) bekommen nur noch freien Platz.
 //!
 //! Alle `meal_seconds` isst jeder arbeitende Bewohner eine Einheit Essen aus
 //! dem Vorrat (von der Ware, von der am meisten da ist; Träger und Karren
@@ -32,6 +33,8 @@ impl World {
         let players: Vec<u32> = self.stocks.keys().copied().collect();
         let mut unstaffed = HashSet::default();
         let mut idle = HashSet::default();
+        let mut housed_units: HashSet<u32> = HashSet::default();
+        let mut housed_buildings: HashSet<u32> = HashSet::default();
         let mut state_by_player: Vec<(u32, PeopleState)> = Vec::new();
         for player in players {
             let housing: u32 = self
@@ -43,30 +46,50 @@ impl World {
                 .sum();
             let mut used = 0;
             let mut needed = 0;
-            for u in self.units.iter().filter(|u| u.owner == player && u.is_transport()) {
-                needed += pop.per_transport;
-                if used + pop.per_transport <= housing {
-                    used += pop.per_transport;
-                } else {
-                    idle.insert(u.id);
+            // Wer schon eine Wohnung hat, behält sie: zuerst die bisher Versorgten
+            // (Träger und Karren, dann Betriebe in Bauordnung), erst danach bekommen
+            // neue oder wartende Platz, solange noch welcher frei ist. Ein neues
+            // Gebäude nimmt alten so nie die Arbeiter weg.
+            let transports: Vec<u32> = self.units.iter().filter(|u| u.owner == player && u.is_transport()).map(|u| u.id).collect();
+            let works: Vec<(u32, u32)> = self
+                .buildings
+                .iter()
+                .filter(|b| b.owner == player)
+                .map(|b| (b.id, self.economy.building(b.kind).map_or(0, |d| d.at(b.level).workers)))
+                .filter(|(_, need)| *need > 0)
+                .collect();
+            for earlier in [true, false] {
+                for &id in transports.iter().filter(|id| self.housed_units.contains(id) == earlier) {
+                    needed += pop.per_transport;
+                    if used + pop.per_transport <= housing {
+                        used += pop.per_transport;
+                        housed_units.insert(id);
+                    }
+                }
+                for &(id, need) in works.iter().filter(|(id, _)| self.housed_buildings.contains(id) == earlier) {
+                    needed += need;
+                    if used + need <= housing {
+                        used += need;
+                        housed_buildings.insert(id);
+                    }
                 }
             }
-            for b in self.buildings.iter().filter(|b| b.owner == player) {
-                let need = self.economy.building(b.kind).map_or(0, |d| d.at(b.level).workers);
-                if need == 0 {
-                    continue;
+            for &id in &transports {
+                if !housed_units.contains(&id) {
+                    idle.insert(id);
                 }
-                needed += need;
-                if used + need <= housing {
-                    used += need;
-                } else {
-                    unstaffed.insert(b.id);
+            }
+            for &(id, _) in &works {
+                if !housed_buildings.contains(&id) {
+                    unstaffed.insert(id);
                 }
             }
 
             state_by_player.push((player, PeopleState { housing, needed, working: used, ..Default::default() }));
         }
         self.idle_units = idle;
+        self.housed_units = housed_units;
+        self.housed_buildings = housed_buildings;
         let unstaffed_now = unstaffed.clone();
 
         // Essen: jeder arbeitende Bewohner (Arbeiter, Träger, Karren) isst alle
@@ -367,6 +390,40 @@ mod tests {
         w.step(0.05);
         assert!(w.idle_units.is_empty());
         assert_eq!(w.people[&1].working, 3);
+    }
+
+    #[test]
+    fn neue_gebaeude_nehmen_alten_keine_arbeiter_weg() {
+        let mut w = world();
+        w.admin_give(1, &[protocol::GoodAmount { good: Good::Wood, amount: 500 }], 0);
+        let housing = w.economy.building(BuildingKind::House).unwrap().levels[0].housing;
+        let per_saw = w.economy.building(BuildingKind::Sawmill).unwrap().levels[0].workers;
+        assert!(per_saw > 0 && housing >= per_saw, "Testannahme: ein Haus reicht für ein Sägewerk");
+        w.place_building(1, BuildingKind::House, 20, 20).unwrap();
+        // Das Haus genau voll machen (Rest bleibt, wenn es nicht aufgeht).
+        let mut old = Vec::new();
+        for k in 0..housing / per_saw {
+            old.push(w.place_building(1, BuildingKind::Sawmill, 2 + (k % 4) * 6, 2 + (k / 4) * 6).unwrap().id);
+        }
+        w.step(0.05);
+        assert!(old.iter().all(|id| !w.unstaffed.contains(id)), "alte Betriebe haben Arbeiter");
+
+        // Neue Karrenhalle (Träger zuerst!) und ein neues Sägewerk: kein Platz mehr frei.
+        w.place_building(1, BuildingKind::CartShed, 2, 20).unwrap();
+        let new_saw = w.place_building(1, BuildingKind::Sawmill, 10, 20).unwrap().id;
+        for _ in 0..5 {
+            w.step(0.05);
+        }
+        assert!(old.iter().all(|id| !w.unstaffed.contains(id)), "alte Betriebe behalten ihre Arbeiter");
+        assert!(w.unstaffed.contains(&new_saw), "neues Sägewerk wartet auf Wohnung");
+        assert!(!w.idle_units.is_empty(), "neue Träger warten auf Wohnung");
+
+        // Mit einem zweiten Haus bekommen die Neuen Platz.
+        w.place_building(1, BuildingKind::House, 26, 20).unwrap();
+        w.step(0.05);
+        assert!(old.iter().all(|id| !w.unstaffed.contains(id)));
+        let need = w.people[&1].needed;
+        assert_eq!(w.people[&1].working, need.min(2 * housing));
     }
 
     #[test]
