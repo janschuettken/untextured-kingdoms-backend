@@ -3106,7 +3106,7 @@
   "base_capacity": 600,
   "storehouse_capacity": 600,
   "per_slot": [
-    {"good": "arrows", "amount": 10},
+    {"good": "arrows", "amount": 100},
     {"good": "fire_arrows", "amount": 10}
   ],
   "demolish_refund_percent": 75,
@@ -3397,7 +3397,7 @@
       "ignite_seconds": 3,
       "fire_arrow_percent": 25,
       "fire_shots": 6,
-      "shots": 24,
+      "shots": 150,
       "ammo": {"good": "arrows", "amount": 1}
     },
     {
@@ -3429,7 +3429,7 @@
       "ignite_seconds": 3,
       "fire_arrow_percent": 15,
       "fire_shots": 4,
-      "shots": 20,
+      "shots": 125,
       "ammo": {"good": "arrows", "amount": 1}
     },
     {
