@@ -104,6 +104,8 @@ const AMMO_KEY: u32 = 1 << 31;
 const AMMO_REACH: f32 = 3.0;
 /// Bis hierhin (Felder um den Karren) verteilt ein Nachschubkarren, was übrig ist.
 const SHARE_RADIUS: f32 = 6.0;
+/// Nachschub-Karren planen neu, wenn sich das Ziel der Einheit um mehr als so viele Felder verschoben hat.
+const RETARGET_DISTANCE: f32 = 3.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Stage {
@@ -208,6 +210,7 @@ impl World {
             .map(|(i, b)| (b.id, i))
             .collect();
         self.count_transport_wait(dt);
+        self.follow_ammo_targets(dt);
         let mut reserved = Reserved::default();
         for u in &self.units {
             if let Some(job) = &u.job {
@@ -1078,15 +1081,50 @@ impl World {
 
     /// Weg zum Belagerungsgerät `unit` planen (bis an ein freies Feld daneben).
     fn route_to_unit(&mut self, k: usize, unit: u32) -> bool {
-        let Some(dev) = self.units.iter().find(|u| u.id == unit) else { return false };
-        // Auf dem Turm (Balliste): an den Fuß des Turms. Auf der Mauer: an ihren Fuß.
-        let goal = dev.perch.and_then(|t| self.buildings.iter().find(|b| b.id == t)).and_then(|b| self.door(b, self.units[k].pos));
-        let goal = goal.unwrap_or(if dev.on_wall { self.foot_of(dev.pos, self.units[k].pos) } else { dev.pos });
+        let Some(goal) = self.ammo_goal(k, unit) else { return false };
         let pos = self.units[k].pos;
         let u = &mut self.units[k];
         u.path = self.map.nav.waypoints(pos, goal);
         u.target = Some(goal);
         !u.path.is_empty() || (pos.0 - goal.0).hypot(pos.1 - goal.1) <= AMMO_REACH
+    }
+
+    /// Wohin fährt der Nachschub für `unit`? Ist die Einheit unterwegs, meldet sie ihr Ziel
+    /// (letzter Wegpunkt), und der Karren fährt gleich dorthin statt zur alten Stelle.
+    fn ammo_goal(&self, k: usize, unit: u32) -> Option<(f32, f32)> {
+        let dev = self.units.iter().find(|u| u.id == unit)?;
+        // Auf dem Turm (Balliste): an den Fuß des Turms.
+        if let Some(door) = dev.perch.and_then(|t| self.buildings.iter().find(|b| b.id == t)).and_then(|b| self.door(b, self.units[k].pos)) {
+            return Some(door);
+        }
+        let (dest, wall) = dev
+            .waypoints
+            .last()
+            .map(|w| (w.to, w.wall))
+            .or_else(|| dev.path.last().map(|&p| (p, dev.layers.last().copied().unwrap_or(false))))
+            .unwrap_or((dev.pos, dev.on_wall));
+        // Auf der Mauer: an ihren Fuß.
+        Some(if wall { self.foot_of(dest, self.units[k].pos) } else { dest })
+    }
+
+    /// Karren mit Nachschub unterwegs: Hat die Einheit inzwischen ein anderes Ziel,
+    /// gleich dorthin umplanen (einmal je Sekunde geprüft).
+    fn follow_ammo_targets(&mut self, dt: f32) {
+        let before = self.game_seconds - dt as f64;
+        if before.floor() == self.game_seconds.floor() {
+            return;
+        }
+        for k in 0..self.units.len() {
+            let Some(Job { kind: JobKind::Ammo { to }, stage: Stage::Unload(_), .. }) = self.units[k].job else { continue };
+            if self.units[k].path.is_empty() {
+                continue;
+            }
+            let Some(goal) = self.ammo_goal(k, to) else { continue };
+            let far = self.units[k].target.is_none_or(|t| (t.0 - goal.0).hypot(t.1 - goal.1) > RETARGET_DISTANCE);
+            if far {
+                self.route_to_unit(k, to);
+            }
+        }
     }
 
     /// Karren mit Nachschub ist am Gerät angekommen (oder dort, wo es war).

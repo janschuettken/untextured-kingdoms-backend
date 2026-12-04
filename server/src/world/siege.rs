@@ -1653,6 +1653,42 @@ mod tests {
     }
 
     #[test]
+    fn nachschub_faehrt_gleich_zum_ziel_der_einheit() {
+        let mut w = archer_world();
+        w.units.retain(|u| u.id != 9301);
+        let a = w.units.iter_mut().find(|u| u.id == 9300).unwrap();
+        (a.pos, a.shots_fired) = ((60.5, 40.5), 3);
+        w.place_building_rotated(1, BuildingKind::ArrowStore, 30, 10, 0, 1).unwrap();
+        w.admin_give(1, &[GoodAmount { good: Good::Arrows, amount: 50 }], 0);
+        let shed = w.place_building_rotated(1, BuildingKind::CartShed, 40, 10, 0, 1).unwrap().id;
+        let _ = w.upgrade(1, shed);
+        let goal = (100.5, 50.5);
+        assert!(w.order_move(1, &[9300], goal));
+        let cart_target = |w: &World| {
+            w.units
+                .iter()
+                .find(|u| u.kind == UnitKind::Cart && u.job.is_some_and(|j| !j.describe().0))
+                .and_then(|u| u.target)
+        };
+        let mut t = None;
+        for _ in 0..600 {
+            run(&mut w, 0.1);
+            t = cart_target(&w);
+            if t.is_some() {
+                break;
+            }
+        }
+        let t = t.expect("Karren bringt Nachschub");
+        assert!((t.0 - goal.0).hypot(t.1 - goal.1) < 3.0, "fährt zum Ziel der Einheit, nicht zur alten Stelle: {t:?}");
+        // Neues Ziel unterwegs: der Karren plant gleich um.
+        let goal = (70.5, 55.5);
+        assert!(w.order_move(1, &[9300], goal));
+        run(&mut w, 1.1);
+        let t = cart_target(&w).expect("noch unterwegs");
+        assert!((t.0 - goal.0).hypot(t.1 - goal.1) < 3.0, "neues Ziel übernommen: {t:?}");
+    }
+
+    #[test]
     fn traeger_beliefern_keine_schuetzen_im_feld() {
         let mut w = archer_world();
         w.units.iter_mut().find(|u| u.id == 9300).unwrap().pos = (40.5, 40.5);
