@@ -1146,4 +1146,13 @@ mod plan_tests {
         let r = check_map(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/maps/4-player-zufall-256-682070261.txt")), 4);
         println!("{}", r.join("\n"));
     }
+
+    #[test]
+    fn grundrisse_sind_dicht_auf_acht_spieler_karten() {
+        for name in ["8-spieler-seenkranz-512", "8-spieler-hochland-512", "8-spieler-waldland-512"] {
+            let text = std::fs::read_to_string(format!("{}/maps/{name}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let r = check_map(&text, 8);
+            println!("{name}:\n{}", r.join("\n"));
+        }
+    }
 }

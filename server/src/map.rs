@@ -612,6 +612,41 @@ mod tests {
         assert!(map.spawns.len() >= 2);
     }
 
+    /// Die achtfach symmetrischen 8-Spieler-Karten: ohne Hinweise, alle Startplätze und die
+    /// Kartenmitte von überall erreichbar, jeder hat Stein, Eisen und Acker in der Nähe.
+    #[test]
+    fn acht_spieler_karten_sind_fair() {
+        for name in ["8-spieler-seenkranz-512", "8-spieler-hochland-512", "8-spieler-waldland-512"] {
+            let path = format!("{}/maps/{name}.txt", env!("CARGO_MANIFEST_DIR"));
+            let r = GameMap::load(&std::fs::read_to_string(&path).unwrap());
+            assert!(r.errors.is_empty(), "{name}: {:?}", r.errors.first());
+            assert!(r.warnings.is_empty(), "{name}: {:?}", r.warnings.first());
+            let map = r.map.unwrap();
+            assert_eq!(map.spawns.len(), 8, "{name}");
+            let (w, h) = (map.width as i32, map.height as i32);
+            // Nächstes offenes Feld bei der Mitte (dort kann Erz liegen).
+            let mid = (0..20)
+                .flat_map(|d| (-d..=d).flat_map(move |dx| (-d..=d).map(move |dy| (w / 2 + dx, h / 2 + dy))))
+                .find(|&(x, y)| map.nav.is_open(x, y))
+                .unwrap();
+            for &s in &map.spawns {
+                let s = (s.0 as i32, s.1 as i32);
+                for goal in map.spawns.iter().map(|&(x, y)| (x as i32, y as i32)).chain([mid]).filter(|&g| g != s) {
+                    let path = map.nav.find_path(s, goal);
+                    assert_eq!(path.last(), Some(&goal), "{name}: {s:?} -> {goal:?}");
+                }
+                for kind in [ResourceKind::Stone, ResourceKind::Iron, ResourceKind::Farmland, ResourceKind::Fertile, ResourceKind::Forest] {
+                    let near = (s.1 - 50..=s.1 + 50)
+                        .flat_map(|y| (s.0 - 50..=s.0 + 50).map(move |x| (x, y)))
+                        .filter(|&(x, y)| x >= 0 && y >= 0 && x < w && y < h)
+                        .filter(|&(x, y)| map.resources[(y * w + x) as usize] == kind)
+                        .count();
+                    assert!(near >= 10, "{name}: {s:?} hat nur {near} Felder {kind:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn alle_karten_im_ordner_sind_gueltig() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/maps");

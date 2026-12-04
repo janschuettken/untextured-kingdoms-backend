@@ -420,7 +420,16 @@ impl Computer {
             debug!("Computer {}: {kind:?} braucht {missing:?}, kann er nicht herstellen", self.player);
             self.skip_until.insert(kind, self.clock + RETRY_SECONDS);
         };
-        match layout::find_site(world, self.player, kind, layout, near) {
+        let site = layout::find_site(world, self.player, kind, layout, near);
+        // Ein Lager „dort draußen“, das keinen Platz in der Nähe findet und weit weg landet,
+        // hilft nicht und würde immer wieder neu gebaut (dichter Wald: dutzende Lager).
+        let site = site.filter(|&(x, y, _)| match (kind, near) {
+            (BuildingKind::Storehouse | BuildingKind::Granary, Some((nx, ny))) => {
+                ((x as f32 - nx as f32).hypot(y as f32 - ny as f32)) <= HUB_DISTANCE
+            }
+            _ => true,
+        });
+        match site {
             Some((x, y, rotation)) => {
                 debug!("Computer {}: baut {kind:?} bei {x},{y}", self.player);
                 cmds.push(ClientMsg::PlaceBuilding { kind, x, y, rotation, level: 1 });
